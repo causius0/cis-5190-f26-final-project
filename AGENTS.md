@@ -9,26 +9,54 @@ Guidance for AI coding agents (and teammates) working in this repository.
 - **Team:** 3 members — Andrea Causio (`causius`), `ng8165`, `spchalla`
 - **Stack:** Python + PyTorch. Submissions are evaluated on CPU, so keep inference lightweight (no GPU-only ops in the eval path).
 
+**The official spec is studied and summarized below.** Source PDF: `~/Desktop/cis5190/CIS_5190___2026_Fall_Written_Homeworks_modified.pdf` (misleading filename — it is the 18-page Final Project document, released Oct 13, 2026; also attached to the Ed Final Project announcement).
+
 ## Deadlines (ET)
 
 | Date | What |
 |---|---|
-| **Oct 31, 11:59 PM** | Team formation + track selection on Gradescope (one member submits; enter 6-digit Group ID; then add teammates via "View or edit group") — *and* first leaderboard submission |
+| Oct 26 | Leaderboards opened |
+| **Oct 31** | **Checkpoint:** (1) team formation + track selection on Gradescope incl. Group ID, (2) ≥1 leaderboard submission |
 | Nov 10, 7:59 PM | Homework 3 (written + coding), late Nov 12 |
-| Dec 7, 11:59 PM | Deep Dive (optional extra credit), submissions + consent form |
+| Dec 7, 11:59 PM | Deep Dive (optional extra credit) |
+| **Dec 8** | **Final submission:** best model on leaderboard + 5-page report + video demo + full code + Hugging Face Dataset link |
 
-## Assignment requirements
+## The official I/O contract (spec §2 — build to this from day one)
 
-Distilled from the staff Ed announcements ([Final Project](https://edstem.org/us/courses/102727/discussion/8397187), [Project Leaderboards are Live!](https://edstem.org/us/courses/102727/discussion/8443846)):
+Backend environment: `numpy`, `pandas`, `torch==2.9.1`, `torchvision`, `scikit-learn`, `opencv-python` — **CPU only, 7 minutes total inference**. Nothing else without an approved Ed post.
 
-1. **Teams of exactly 3 students** (the earlier "2–3" wording was corrected), one of two tracks: Project A (Image2GPS) or Project B (News Source Classification — ours).
-2. **Data:** starter file `url_train.csv` has ~4,800 labeled Fox/NBC article links. **Scraping additional Fox/NBC article links is a required part of data collection** (project doc §4.3) — describe the collection methodology in the report. Be polite: add a pause between requests so the sites don't block you.
-3. **Train/test distribution parity (important):** test inputs are the **headline portion of each URL only** — the site name, section path, and any word containing a digit (e.g. article IDs) are removed (§2.3.2). Preprocess training/scraped links the same way. (Open question whether in-headline numbers like "2024" are also stripped — see [clarification thread](https://edstem.org/us/courses/102727/discussion/8448298), no staff answer yet.)
-4. **Deliverable:** a PyTorch model submitted to the leaderboard as three files — model state dict (`.pt`/`.pth`), `model.py` (model class definition), and `preprocess.py`.
-5. **Evaluation:** accuracy, computed on the eval sets `url_val` (1,200 examples) and `url_val16k` (8,000 examples). Submissions run on **CPU with a 7-minute limit**. A **Baseline** entry exists on the leaderboard; **beating it is required for the benchmark part of the grade.** As of Oct 27 the baseline scores **0.9325** on `url_val` and **0.755** on `url_val16k`; current student leaders are at ~0.86 on `url_val16k`.
-6. **Submission identity:** always use the team's 6-digit Group ID plus a display alias. Failed runs show an error reason; past submissions appear under the Submission Status tab.
-7. **Test locally first:** the project folder ships a local evaluator — run it before uploading.
-8. **Report:** written in LaTeX from the course [`Template.tex`](https://static.us.edusercontent.com/files/fJCWmF3pRd9KnRRWJwfu63hq), including the required AI-use disclosure per course policy.
+`preprocess.py` must expose:
+```python
+def prepare_data(csv_path: str) -> (X, y)
+```
+- Test CSV has a single `url` column containing **headline slugs only** (site, section, and any word containing a digit removed, e.g. `/some-headline`).
+- **One output per input row, same order** — never filter/drop/reorder rows inside `prepare_data` (returns-fewer-rows = submission fails). Clean training data separately.
+- `y` may be empty on test; backend ignores it.
+
+`model.py` must provide either `get_model()` or a class named `Model` or `NewsClassifier`, instantiable **without arguments**. Backend calls `model.predict(batch)` if present, else `model(batch)` (argmax fallback over last dim). `model.pt`/`.pth` is loaded as a **state dict** on CPU — checkpoint keys must match parameter names.
+
+Ensembles are allowed but must live inside the one `Model` class so all weights save into a single `model.pt`. Don't game the leaderboard — TAs review source.
+
+## Scoring
+
+- Metric: **accuracy** on a hidden Fox/NBC headline test set. Beat the **Baseline** entry (small NN provided in the News project folder) for the ~15% benchmark portion of the grade; measured on `url_val` (1,200) and `url_val16k` (8,000) rows. Baseline as of Oct 27: **0.9325 / 0.755**; top students ~0.86 on `url_val16k`.
+- Final grade mostly comes from the Dec 8 Gradescope submission, not the leaderboard position.
+
+## All Dec 8 deliverables (spec §1.6–1.7)
+
+1. Best model on the leaderboard (`model.py`, `preprocess.py`, `model.pt`).
+2. **5-page written report** (template attached to Ed): data collection/cleaning/splitting, model design iterations, evaluation protocol and results, **per-member contributions**, plus ≥1 exploratory component (code / technique / analysis / teaching / application / datasets / comparison — pick a few).
+3. **Line charts** of model metrics across iterations, **including the baseline** (explicitly required for Project B).
+4. **Video demo ≤ 10 min**, every member presents, uploaded as a file to Gradescope (no links).
+5. **Full code** (zip or GitHub link — this repo).
+6. **Dataset as a Hugging Face Dataset** (provided links + scraped links + any scraped headlines), link in the report.
+
+## Project B requirements
+
+1. Teams of exactly 3 students, one of two tracks (ours: B). **Group ID = random 6-digit number** — generate it, don't hand-pick: `python -c "import random; print(random.randint(100000, 999999))"`. Same ID on Gradescope and every leaderboard submission.
+2. **Scraping extra Fox/NBC article links is required** (§4.3) — describe methodology in the report. Use `requests` + `BeautifulSoup`; pause between requests.
+3. Test inputs are headline-only (§2.3.2); train on full links reduced the same way so training matches test.
+4. The starter folder ships `url_train.csv` (4,800 links), a baseline small NN, and **`eval_project_b.py`** — a local evaluator mirroring the backend. Run it before every submission.
 
 ## Key references
 
@@ -45,14 +73,15 @@ Distilled from the staff Ed announcements ([Final Project](https://edstem.org/us
 
 ## Open items
 
-- [ ] Submit **Final Project (Team Formation + Track Selection)** on Gradescope before Oct 31 and pick the News Source Classification track.
-- [ ] Obtain the official **project doc** (referenced as §1.2, §2.3.2, §3.3.1, §4.3) and the starter **project folder** (`url_train.csv`, local evaluator). These are distributed outside Ed (email/Drive) — as of Oct 27 they are not linked from Ed, Canvas files, or the course website. Get the latest version (they were revised after initial release) and commit the code here; keep large raw data files out of git.
-- [ ] Agree on a 6-digit Group ID and leaderboard alias once the team registers.
-- [ ] Resolve the open preprocessing question (are digits inside real headlines stripped from test data?) — watch the Ed thread.
+- [ ] **Generate a 6-digit Group ID** and register the team: one member submits the Gradescope team-formation form (track: News Source Classification + Group ID), typing teammates' names in the group member selection bar. Due **Oct 31**.
+- [ ] Get the **News project folder** (starter `url_train.csv`, baseline NN, `eval_project_b.py`) — linked from the spec as "News project folder"; ask on Ed/staff if the link isn't in the team's possession. Commit code here; keep raw data out of git.
+- [ ] Make a first leaderboard submission (Group ID + alias + the three files) before **Oct 31** — baseline checkpoint is explicitly acceptable.
+- [ ] Watch the [digit-removal clarification thread](https://edstem.org/us/courses/102727/discussion/8448298); meanwhile train digit-robust (augment with both variants).
+- [ ] Decide the exploratory component early (it's a graded report section) — e.g. the scraped-headline linguistic analysis doubles as "datasets" + "analysis".
 
 ## Repo conventions
 
 - `main` is the working branch; push here directly or via short-lived branches + PRs.
-- Python environment: Python 3.11+; keep dependencies in `requirements.txt`.
-- Don't commit model checkpoints, datasets, or scraped caches — use `.gitignore` and document download/scraping steps in the README instead.
-- Every scraped-data addition should be reproducible: keep the scraper + the link list in-repo (the report must describe the collection methodology).
+- Python 3.11+; mirror the backend env (`torch==2.9.1`); keep `requirements.txt` in sync.
+- Don't commit model checkpoints, datasets, or scraped caches — use `.gitignore`; keep the scraper + link lists in-repo so data collection is reproducible (the report must describe it).
+- Any submission artifact must pass `eval_project_b.py` locally before upload.
