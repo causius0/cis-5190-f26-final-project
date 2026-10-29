@@ -1,0 +1,6 @@
+.venv/
+starter_tmp/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+scraped/
