@@ -73,7 +73,7 @@ Ensembles are allowed but must live inside the one `Model` class so all weights 
 
 ## Open items
 
-- [ ] **Generate a 6-digit Group ID** and register the team: one member submits the Gradescope team-formation form (track: News Source Classification + Group ID), typing teammates' names in the group member selection bar. Due **Oct 31**.
+- [ ] **Register the team with Group ID `423273`**: one member submits the Gradescope team-formation form (track: News Source Classification + Group ID `423273`), typing teammates' names in the group member selection bar. Due **Oct 31**.
 - [ ] Get the **News project folder** (starter `url_train.csv`, baseline NN, `eval_project_b.py`) — linked from the spec as "News project folder"; ask on Ed/staff if the link isn't in the team's possession. Commit code here; keep raw data out of git.
 - [ ] Make a first leaderboard submission (Group ID + alias + the three files) before **Oct 31** — baseline checkpoint is explicitly acceptable.
 - [ ] Watch the [digit-removal clarification thread](https://edstem.org/us/courses/102727/discussion/8448298); meanwhile train digit-robust (augment with both variants).
