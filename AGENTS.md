@@ -2,6 +2,8 @@
 
 Guidance for AI coding agents (and teammates) working in this repository.
 
+**Progress log:** before you finish, append a one-liner to [`progress.md`](progress.md) — date, name, time, last thing you did.
+
 ## Project
 
 - **Course:** CIS 4190/5190 — Applied Machine Learning, University of Pennsylvania, Fall 2026 (instructor: Dinesh Jayaraman)
