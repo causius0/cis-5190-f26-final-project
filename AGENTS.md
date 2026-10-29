@@ -69,6 +69,7 @@ Ensembles are allowed but must live inside the one `Model` class so all weights 
 - **Course website:** https://www.engineering.upenn.edu/~cis5190/fall2026/index.html (syllabus, schedule, lecture slides `docs_f26/L*.pdf`)
 - **Canvas:** https://canvas.upenn.edu/courses/1949819 (recordings under Class Recordings)
 - **Gradescope:** https://www.gradescope.com/courses/1365966 (homeworks + final project submissions)
+- **News project folder (starter, Project B):** https://drive.google.com/drive/folders/1CrpTTqGcI4T7lcrDCsgp_vbw4LAKmNJB — contains `url_train.csv`, `tested baseline/`, `eval_project_b.py`, `model_template.py`, `preprocess_template.py` (links extracted from the spec PDF; Project A's folder is `1xo0Q1SnaX15VqLNL5hyMOs1BscNqIDjO`)
 - **Team information form:** [Template.tex](https://static.us.edusercontent.com/files/fJCWmF3pRd9KnRRWJwfu63hq)
 
 ## Open items
