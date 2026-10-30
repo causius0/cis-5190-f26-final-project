@@ -25,6 +25,12 @@ def _hash_token(token: str, mod: int) -> int:
     return int(h, 16) % mod
 
 
+def _tokens_with_bigrams(tokens: List[str]) -> List[str]:
+    # unigrams + bigrams (joined with "_", which can't collide: tokenizer strips underscores)
+    bigrams = [f"{a}_{b}" for a, b in zip(tokens, tokens[1:])]
+    return tokens + bigrams
+
+
 class HashedTextClassifier(nn.Module):
     """
     Simple neural baseline:
@@ -62,7 +68,7 @@ class HashedTextClassifier(nn.Module):
         running_total = 0
         for t in texts_list:
             offsets.append(running_total)
-            tokens = _simple_tokenize(t)
+            tokens = _tokens_with_bigrams(_simple_tokenize(t))
             ids = [_hash_token(tok, self.num_buckets) for tok in tokens] or [0]
             all_ids.extend(ids)
             running_total += len(ids)
