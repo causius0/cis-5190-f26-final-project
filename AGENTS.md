@@ -89,3 +89,4 @@ Ensembles are allowed but must live inside the one `Model` class so all weights 
 - Don't commit model checkpoints, datasets, or scraped caches — use `.gitignore`; keep the scraper + link lists in-repo so data collection is reproducible (the report must describe it).
 - Any submission artifact must pass `eval_project_b.py` locally before upload.
 - Train from the shared tables (`from data_prep import load_split`), not from a hand-merged CSV. New 2026 scrapes go to the validation set by way of `python3 data_prep/build.py --scraped …`.
+- No contamination. Never train on `scraped_val.csv`, and choose models on the validation set rather than on leaderboard scores (see `data_prep/README.md`, "Contamination").

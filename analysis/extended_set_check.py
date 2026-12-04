@@ -12,10 +12,11 @@ url_train.csv (the closer proxy for the leaderboard):
   B  A + extended links, up to --max-extended          all the old data we have
   E  A + 90% of the 2026 links, scored on the other 10% (split by link)
 
-E estimates a leaderboard score for a final model that also trains on 2026
-links: several teams sit far above what unseen headlines allow with linear
-models, which suggests the hidden validation links are inside the scrapes
-their models trained on. --max-train caps the rows of every run.
+E measures how much same-year training data helps on links the model has not
+seen. It is a measurement, not a recommendation to train on 2026 links: 2026
+is the validation set, and the leaderboard's hidden links may come from 2026
+too (see data_prep/README.md, "Contamination"). --max-train caps the rows of
+every run.
 
 Run from the repo root:  python3 analysis/extended_set_check.py
 Reads processed/ (build it first with data_prep/build.py). Prints a table.
@@ -103,10 +104,9 @@ def main() -> None:
     for row in table:
         print("| " + " | ".join(str(c) for c in row) + " |")
 
-    # E: what a leaderboard score looks like once the final model trains on 2026
-    # links too. The 2026 links are split by link: 90% join the training rows
-    # and the other 10% are scored, so the scored links were never seen, unlike
-    # on the leaderboard where the hidden links come from the same sitemaps.
+    # E: how much same-year training data helps on unseen links. The 2026 links
+    # are split by link: 90% join the training rows and the other 10% are
+    # scored. A measurement only; the submitted model does not train on 2026.
     rng = random.Random(SEED)
     holdout = set(rng.sample(range(len(val)), len(val) // 10))
     seen, unseen = [r for i, r in enumerate(val) if i not in holdout], [r for i, r in enumerate(val) if i in holdout]
