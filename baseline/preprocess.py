@@ -5,7 +5,14 @@ import html
 import os
 from typing import List, Tuple
 from urllib.parse import urlparse, unquote
+import re
 
+#Function to clean the text from url to header format
+def clean_text(text: str) -> str:
+    text = text.lower()
+    text = re.sub(r"[^a-z\s]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
 
 def _slug_to_text(path: str) -> str:
     # Take last segments, split on -, _, and decode
@@ -21,14 +28,15 @@ def _slug_to_text(path: str) -> str:
     text = unquote(html.unescape(text))
     # Drop words containing digits (e.g. article IDs like rcna118714), as the leaderboard does
     text = " ".join(w for w in text.split() if not any(c.isdigit() for c in w))
-    return text.strip()
+    text = clean_text(text)
+    return text
 
 
 def _label_from_host(netloc: str) -> str:
     host = netloc.lower()
     if "foxnews" in host:
         return "FoxNews"
-    if "nbcnews" in host or "nbc.com" in host or "nbc" in host:
+    if "nbcnews" in host or "nbc.com" in host:
         return "NBC"
     return ""
 
