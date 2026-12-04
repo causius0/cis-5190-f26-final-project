@@ -161,7 +161,7 @@ def segment_types(ids: torch.Tensor, sep: int) -> torch.Tensor:
     """Token-type ids for a padded batch of encode_pair rows: 0 up to and
     including the first [SEP], 1 after it, 0 on padding."""
     first_sep = (ids == sep).long().argmax(dim=1)
-    types = (torch.arange(ids.shape[1])[None, :] > first_sep[:, None]).long()
+    types = (torch.arange(ids.shape[1], device=ids.device)[None, :] > first_sep[:, None]).long()
     return types * (ids != PAD_ID).long()
 
 

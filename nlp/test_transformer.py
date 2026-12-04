@@ -75,6 +75,15 @@ class EncoderTest(unittest.TestCase):
         ids = torch.tensor([[2, 8, 9, 3, 8, 3], [2, 8, 3, 8, 0, 0]])
         self.assertEqual(segment_types(ids, sep=3).tolist(), [[0, 0, 0, 0, 1, 1], [0, 0, 0, 1, 0, 0]])
 
+    @unittest.skipUnless(torch.backends.mps.is_available() or torch.cuda.is_available(), "needs a device other than the CPU")
+    def test_segment_types_follow_the_input_device(self):
+        # The fine-tuning loop calls it on batches that are already on the GPU.
+        device = "mps" if torch.backends.mps.is_available() else "cuda"
+        ids = torch.tensor([[2, 8, 9, 3, 8, 3], [2, 8, 3, 8, 0, 0]]).to(device)
+        types = segment_types(ids, sep=3)
+        self.assertEqual(types.device.type, ids.device.type)
+        self.assertEqual(types.cpu().tolist(), [[0, 0, 0, 0, 1, 1], [0, 0, 0, 1, 0, 0]])
+
     def test_decision_heads_score_every_candidate(self):
         torch.manual_seed(0)
         config = dict(vocab_size=len(VOCAB), hidden_size=16, num_hidden_layers=2, num_attention_heads=2,
