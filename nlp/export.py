@@ -12,7 +12,9 @@ whose output the training text was built to match (data_prep/build.py).
 
 Unless --no-eval is given, the local evaluator is then run on the 2026
 validation links. That exercises exactly the leaderboard's path: hidden CSV ->
-prepare_data -> load model.pt into Model -> predict.
+prepare_data -> load model.pt into Model -> predict. --half stores the weights
+in float16, which halves the upload; the backend copies them into its float32
+model, so use it only after checking that the evaluator's accuracy is unchanged.
 """
 from __future__ import annotations
 
@@ -22,6 +24,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import torch
 
 from .transformer import vocab_to_b85
 
@@ -97,6 +101,8 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=None, help="default: submission/<run name>")
     ap.add_argument("--eval-csv", type=Path, default=REPO_ROOT / "processed/scraped_val.csv",
                     help="links with the website name, for the local evaluator")
+    ap.add_argument("--half", action="store_true",
+                    help="store the weights in float16: half the upload size; the backend copies them into the float32 model")
     ap.add_argument("--no-eval", action="store_true")
     args = ap.parse_args()
 
@@ -105,9 +111,13 @@ def main() -> None:
     out = args.out or REPO_ROOT / "submission" / run["record"]["name"]
     out.mkdir(parents=True, exist_ok=True)
 
+    state = torch.load(args.run / "model.pt", map_location="cpu", weights_only=True)
+    if args.half:
+        state = {key: value.half() if value.is_floating_point() else value for key, value in state.items()}
+    torch.save(state, out / "model.pt")
+
     (out / "model.py").write_text(model_py_source(run, vocab), encoding="utf-8")
     shutil.copyfile(REPO_ROOT / "src/preprocess.py", out / "preprocess.py")
-    shutil.copyfile(args.run / "model.pt", out / "model.pt")
     for name in ("model.py", "preprocess.py", "model.pt"):
         shown = (out / name).relative_to(REPO_ROOT) if (out / name).is_relative_to(REPO_ROOT) else out / name
         print(f"  {(out / name).stat().st_size / 1e6:8.2f} MB  {shown}")

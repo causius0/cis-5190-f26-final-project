@@ -18,8 +18,10 @@ Two head designs on the same encoder:
     .venv/bin/python -m nlp.export runs/bert-base-uncased     # -> submission/<name>/
 
 Runs on the Mac GPU (MPS) when there is one. Settings and results go to
-runs/<name>/config.json and are appended to results/models.jsonl, the file
-the report's line charts are drawn from (analysis/line_charts.py).
+runs/<name>/config.json and are appended to results/finetune.jsonl (one line
+per training run). Scores on the leaderboard's own path come from
+nlp/export.py followed by analysis/record_result.py, which writes
+results/models.jsonl, the file the report's line charts are drawn from.
 """
 from __future__ import annotations
 
@@ -63,7 +65,7 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--device", default="auto", choices=["auto", "mps", "cpu", "cuda"])
     ap.add_argument("--runs", type=Path, default=REPO_ROOT / "runs")
-    ap.add_argument("--results", type=Path, default=REPO_ROOT / "results/models.jsonl")
+    ap.add_argument("--results", type=Path, default=REPO_ROOT / "results/finetune.jsonl")
     return ap.parse_args()
 
 
@@ -240,8 +242,11 @@ def main() -> None:
     best = validate(step, best)
     model.load_state_dict(best["weights"])
 
-    # The score on the rows whose section also occurs in url_train.csv: the
-    # closer proxy for the leaderboard (see data_prep/README.md, step 7).
+    # Also reported on the rows whose section occurs in url_train.csv, in case
+    # the hidden set was collected the way url_train.csv was. The course
+    # baseline scores no closer to its leaderboard value on them (0.708 there,
+    # 0.723 on the whole table, 0.755 on the leaderboard), so the whole table
+    # stays the main number.
     preds = predict(head, encoded_val, device)
     proxy = np.array([row["in_original_section"] == "True" for row in val_rows])
     proxy_accuracy = float((preds[proxy] == np.array(y_val)[proxy]).mean())

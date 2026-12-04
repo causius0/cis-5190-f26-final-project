@@ -4,7 +4,7 @@ TF-IDF (word 1-2 grams) + logistic regression is the simplest model that
 reflects the data rather than the architecture, so differences between the
 runs below come from the training rows. Every run is scored on the 2026
 validation set, overall and on the rows whose section also occurs in
-url_train.csv (the closer proxy for the leaderboard):
+url_train.csv, in case the hidden set was collected that way:
 
   A  provided links + scraped 2023-2025 links          the planned training set
   C  extended links only, as many rows as A            old data instead of recent

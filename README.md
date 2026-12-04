@@ -33,9 +33,10 @@ uv pip install --python .venv/bin/python -r requirements-nlp.txt
 .venv/bin/python -m nlp.export runs/bert-base-uncased    # -> submission/<name>/, then eval_project_b.py
 ```
 
-Models train on `load_split("train")` only and are chosen on the 2026 validation table. Every
-score goes into `results/models.jsonl` (`analysis/record_result.py` for any leaderboard-style
-model) and `analysis/line_charts.py` draws the line charts the report needs.
+Models train on `load_split("train")` only and are chosen on the 2026 validation table. Training
+details go to `results/finetune.jsonl`; the score of each exported model on the leaderboard's own
+path goes to `results/models.jsonl` (`analysis/record_result.py`), which is what
+`analysis/line_charts.py` draws.
 
 `--head decision` trains a Jev-style variant on the same encoder: the headline is read together
 with a yes/no, a multiple-choice and an ordered question, and one head per question type scores
