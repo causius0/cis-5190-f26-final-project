@@ -1,27 +1,25 @@
 from __future__ import annotations
 
 import csv
-import html
 import os
+import re
 from typing import List, Tuple
 from urllib.parse import urlparse, unquote
 
+_EXTENSION = re.compile(r"\.(html?|shtml|php)$", re.IGNORECASE)
+_SEPARATORS = re.compile(r"[-_]+")
+
 
 def _slug_to_text(path: str) -> str:
-    # Take last segments, split on -, _, and decode
+    # The leaderboard's headline rule, nothing more: last path segment, file
+    # extension removed, percent-decoded, split on - and _, words with digits
+    # dropped. data_prep/links.py builds the training text with the same rule.
+    # Stripping at the last "." instead would cut "u.s. and china strike ..." to "u.s".
     segments = [seg for seg in path.split("/") if seg]
     if not segments:
         return ""
-    tail = segments[-1]
-    tail = tail.split("?")[0]
-    tail = tail.split("#")[0]
-    tail = tail.rsplit(".", 1)[0]  # drop extension
-    # Replace separators with spaces and unescape
-    text = tail.replace("-", " ").replace("_", " ")
-    text = unquote(html.unescape(text))
-    # Drop words containing digits (e.g. article IDs like rcna118714), as the leaderboard does
-    text = " ".join(w for w in text.split() if not any(c.isdigit() for c in w))
-    return text.strip()
+    tail = _EXTENSION.sub("", unquote(segments[-1]))
+    return " ".join(w for w in _SEPARATORS.split(tail) if w and not any(c.isdigit() for c in w))
 
 
 def _label_from_host(netloc: str) -> str:
@@ -41,8 +39,8 @@ def _process(url: str, texts: List[str], labels: List[str]) -> None:
     if parsed.netloc and not label:
         return
     text = _slug_to_text(parsed.path)
-    if not text:
-        text = parsed.netloc
+    # A link with no headline left gives an empty string, exactly as on the
+    # leaderboard, where the website name is never part of the input.
     texts.append(text)
     labels.append(label)
 

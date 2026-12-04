@@ -4,5 +4,6 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 scraped/
+processed/
 src/model.pt
 .DS_Store

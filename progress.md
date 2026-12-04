@@ -3,6 +3,7 @@
 Every agent or teammate who makes changes to this repo appends a one-liner here:
 `MM/DD Name HH:MM am/pm — last thing they did`. Newest entry first.
 
+- 12/04 Andrea 12:58 pm — added data_prep/ (shared dataset: provided links kept apart from scraped, 2026 = validation set, pre-2023 = separate extended set; parity check with src/preprocess.py on all 2.0M headlines, 0 mismatches; fixed preprocess.py cutting "u.s." headlines), full 2014+ scrape (1.56M Fox, 458k NBC links), analysis/extended_set_check.py (pre-2023 links hurt: 0.847 → 0.761; +2026 links help: 0.878)
 - 12/04 Andrea 11:49 am — merged nelson-scraper into main (no conflicts); verified scrape_links.py + merge_dataset.py (compile-checked, synthetic edge cases, dry run on local 2026 scrape → 32,218 balanced rows)
 - 11/05 Nelson (Claude) 4:20 pm — added a combined robots.txt-aware Fox/NBC scraper, scraping/scrape_links.py (per-site scripts kept) (2023–2026: 203k Fox, 129k NBC incl. video + select); merge_dataset.py now normalizes links and filters to url_train sections (no test-format processing) → 207k balanced rows in scraped/url_train_combined.csv
 - 10/30 Andrea 3:10 pm — added sitemap scraper (scraping/scrape_nbc_links.py), scraped 13,740 NBC 2026 links to scraped/nbc_links.csv

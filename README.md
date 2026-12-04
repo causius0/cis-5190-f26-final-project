@@ -2,6 +2,21 @@
 
 Final project for CIS 5190 (Fall 2026) — Project B, News Source Classification (Fox vs. NBC).
 
+## Shared dataset
+
+`data_prep/build.py` turns the provided links and the scraped links into the tables every model
+trains on: provided links plus scraped 2023-2025 links for training, scraped 2026 links for
+validation, and scraped pre-2023 links kept apart as an extended set. Provided and scraped links
+never share a file. The steps, the reasons and the columns are in
+[`data_prep/README.md`](data_prep/README.md); the row counts of the latest build are in
+[`data_prep/REPORT.md`](data_prep/REPORT.md).
+
+```python
+from data_prep import load_split, texts_and_labels
+X_train, y_train = texts_and_labels(load_split("train"))  # 0 = FoxNews, 1 = NBC
+X_val, y_val = texts_and_labels(load_split("val"))
+```
+
 ## Collecting more training links
 
 `data/url_train.csv` has 4,800 labeled links. We add more by reading each site's public
@@ -9,15 +24,15 @@ XML sitemaps (the doc requires scraping extra links, §4.3). Scraped data goes i
 which is git-ignored; rerun the commands below to rebuild it.
 
 ```bash
-python3 scraping/scrape_links.py --site fox --since 2023-01-01   # -> scraped/fox_links.csv
-python3 scraping/scrape_links.py --site nbc --since 2023-01-01   # -> scraped/nbc_links.csv
-python3 scraping/merge_dataset.py
-# -> scraped/url_train_combined.csv  (url, label, origin)
+python3 scraping/scrape_links.py --site fox --since 2014-01-01 --output scraped/fox_links_all.csv
+python3 scraping/scrape_links.py --site nbc --since 2014-01-01 --output scraped/nbc_links_all.csv
+python3 data_prep/build.py     # -> processed/*.csv and data_prep/REPORT.md
 ```
 
 `--year 2026` is shorthand for one calendar year. `--list-sitemaps` previews which sitemaps
-would be fetched without writing any links. Add more link files with `merge_dataset.py --extra …`;
-`--no-balance` keeps every link.
+would be fetched without writing any links. `scraping/merge_dataset.py` is the earlier merge of
+the links into one class-balanced file and is kept for reference; the shared dataset comes from
+`data_prep/build.py`, which keeps every row and leaves class balance to the models.
 
 ### Method (for the report)
 
@@ -35,14 +50,20 @@ would be fetched without writing any links. Add more link files with `merge_data
    `--since`..`--until`. Most of `url_train.csv` is from 2024–2025, so we use 2023 onward.
    Fox's article sitemaps are paginated newest-first, so the scraper stops once a page
    is entirely older than `--since`.
-4. **Merging** (`merge_dataset.py`). Normalize to `https://www.<host>/<path>` (no query
-   string or trailing slash) and label from the host. Drop links from sections not in
-   `url_train.csv` (e.g. NBC's top-level `/video/`, Fox `outkick-sports`, `deals`) and
-   duplicate links; `url_train.csv` rows take priority. Finally the larger class is
-   downsampled (fixed seed) so both labels have the same total. The output is still full
-   links: turning them into the test format (§2.3.2) happens in preprocessing.
+4. **Building the dataset** (`data_prep/build.py`; every step with its reason in
+   [`data_prep/README.md`](data_prep/README.md)). Normalize to `https://www.<host>/<path>` (no
+   query string or trailing slash), label from the host, and reduce each link to its headline the
+   way the leaderboard does. Scrape dates split the links by year: 2026 is the validation set,
+   2023-2025 train together with `url_train.csv`, and older links form a separate extended set.
+   Links that copy a `url_train.csv` link are dropped (`url_train.csv` rows take priority), and so
+   are training headlines that also occur in the validation set. Every other row is kept;
+   sections that do not occur in `url_train.csv` (e.g. Fox `outkick-sports`) are flagged rather
+   than dropped.
 
-### Snapshot (2026-10-28 scrape)
+### Snapshot of the 2026-10-28 scrape
+
+Figures for an earlier build (2023 onward) that merged everything into one class-balanced file
+with `merge_dataset.py`. Current counts are in [`data_prep/REPORT.md`](data_prep/REPORT.md).
 
 | Source | Raw links (2023+) | After cleaning | In `url_train_combined.csv` |
 |---|---|---|---|
