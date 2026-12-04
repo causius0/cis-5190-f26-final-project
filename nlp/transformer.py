@@ -130,13 +130,22 @@ class WordPieceTokenizer:
         self._pieces[token] = pieces
         return pieces
 
-    def encode(self, text: str) -> List[int]:
-        ids = [self.cls]
+    def _ids(self, text: str) -> List[int]:
+        ids: List[int] = []
         for token in basic_tokenize(text):
             ids.extend(self.wordpiece_ids(token))
-            if len(ids) >= self.max_len - 1:  # keep room for [SEP]
-                break
-        return ids[: self.max_len - 1] + [self.sep]
+        return ids
+
+    def encode(self, text: str) -> List[int]:
+        return ([self.cls] + self._ids(text))[: self.max_len - 1] + [self.sep]
+
+    def encode_pair(self, question: str, text: str) -> List[int]:
+        """[CLS] question [SEP] text [SEP]. When the pair is too long, the longer
+        of the two is shortened one token at a time, as BERT's pair encoding does."""
+        first, second = self._ids(question), self._ids(text)
+        while len(first) + len(second) > self.max_len - 3:
+            (first if len(first) > len(second) else second).pop()
+        return [self.cls] + first + [self.sep] + second + [self.sep]
 
 
 def pad_batch(encoded: List[List[int]]) -> torch.Tensor:
@@ -146,6 +155,14 @@ def pad_batch(encoded: List[List[int]]) -> torch.Tensor:
     for row, ids in enumerate(encoded):
         batch[row, : len(ids)] = torch.tensor(ids, dtype=torch.long)
     return batch
+
+
+def segment_types(ids: torch.Tensor, sep: int) -> torch.Tensor:
+    """Token-type ids for a padded batch of encode_pair rows: 0 up to and
+    including the first [SEP], 1 after it, 0 on padding."""
+    first_sep = (ids == sep).long().argmax(dim=1)
+    types = (torch.arange(ids.shape[1])[None, :] > first_sep[:, None]).long()
+    return types * (ids != PAD_ID).long()
 
 
 class BertEmbeddings(nn.Module):
@@ -158,10 +175,12 @@ class BertEmbeddings(nn.Module):
         self.token_type_embeddings = nn.Embedding(type_vocab_size, hidden_size) if type_vocab_size else None
         self.LayerNorm = nn.LayerNorm(hidden_size, eps=layer_norm_eps)
 
-    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+    def forward(self, input_ids: torch.Tensor, token_type_ids: Optional[torch.Tensor] = None) -> torch.Tensor:
         x = self.word_embeddings(input_ids) + self.position_embeddings.weight[: input_ids.shape[1]]
         if self.token_type_embeddings is not None:
-            x = x + self.token_type_embeddings.weight[0]
+            # Segment 0 for every token when no types are given; a pair has 0 then 1.
+            x = x + (self.token_type_embeddings(token_type_ids) if token_type_ids is not None
+                     else self.token_type_embeddings.weight[0])
         return self.LayerNorm(x)
 
 
@@ -227,8 +246,8 @@ class BertModel(nn.Module):
         self.encoder.layer = nn.ModuleList(
             [BertLayer(hidden_size, num_attention_heads, intermediate_size, layer_norm_eps) for _ in range(num_hidden_layers)])
 
-    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
-        hidden = self.embeddings(input_ids)
+    def forward(self, input_ids: torch.Tensor, token_type_ids: Optional[torch.Tensor] = None) -> torch.Tensor:
+        hidden = self.embeddings(input_ids, token_type_ids)
         if self.embeddings_project is not None:
             hidden = self.embeddings_project(hidden)
         # Padded keys get -1e9, i.e. no attention weight; padded queries still see the real tokens.
@@ -258,4 +277,49 @@ class BertClassifier(nn.Module):
         self.eval()
         encoded = [self.tokenizer.encode(str(text)) for text in batch]
         return self(pad_batch(encoded)).argmax(dim=-1).tolist()
+
+
+class DecisionClassifier(nn.Module):
+    """A Jev-style decision model on the same encoder. The headline is read
+    together with a question and its candidate answers, and one head per
+    question type scores every candidate; nothing is generated. ``noul`` is a
+    yes/no question, ``choice`` a multiple-choice one, ``score`` an ordered
+    one. ``predict`` asks the choice question and takes the top candidate, so
+    class 0 is Fox News and 1 is NBC News, as in BertClassifier."""
+
+    QUESTIONS = {
+        "noul": ("Is this headline from Fox News?", ("no", "yes")),
+        "choice": ("Which outlet published this headline?", ("Fox News", "NBC News")),
+        "score": ("How long is this headline?", ("at most 6 words", "7 to 10 words", "11 words or more")),
+    }
+
+    def __init__(self, config: dict, tokenizer: WordPieceTokenizer):
+        super().__init__()
+        self.tokenizer = tokenizer
+        self.bert = BertModel(**config)
+        hidden = config.get("hidden_size", 768)
+        self.heads = nn.ModuleDict({
+            kind: nn.Sequential(nn.Dropout(0.1), nn.Linear(hidden, hidden), nn.Tanh(), nn.Dropout(0.1),
+                                nn.Linear(hidden, len(candidates)))
+            for kind, (_, candidates) in self.QUESTIONS.items()})
+
+    def encode(self, kind: str, texts) -> tuple[torch.Tensor, torch.Tensor]:
+        """Token ids and segment types for one question asked about every text."""
+        question, candidates = self.QUESTIONS[kind]
+        prompt = question + "\n" + " | ".join(candidates)
+        ids = pad_batch([self.tokenizer.encode_pair(prompt, str(text)) for text in texts])
+        return ids, segment_types(ids, self.tokenizer.sep)
+
+    def forward(self, input_ids: torch.Tensor, token_type_ids: torch.Tensor, kind: str) -> torch.Tensor:
+        """A score per candidate of the question, for every text: [batch, candidates]."""
+        hidden = self.bert(input_ids, token_type_ids)
+        keep = (input_ids != PAD_ID).unsqueeze(-1).to(hidden.dtype)
+        pooled = (hidden * keep).sum(1) / keep.sum(1)  # mean over the real tokens
+        return self.heads[kind](pooled)
+
+    @torch.no_grad()
+    def predict(self, batch) -> List[int]:
+        self.eval()
+        ids, types = self.encode("choice", [str(text) for text in batch])
+        return self(ids, types, "choice").argmax(dim=-1).tolist()
 # ======================== submission code ends ========================

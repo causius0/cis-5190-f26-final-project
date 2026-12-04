@@ -3,7 +3,8 @@
 For each pretrained repo:
   1. tokenizer: our WordPieceTokenizer must return exactly the ids
      BertTokenizerFast returns for every headline in the training and
-     validation tables;
+     validation tables, and for (question, headline) pairs as the Jev-style
+     head encodes them;
   2. encoder: our BertModel with the checkpoint's weights must reproduce
      Hugging Face's last hidden states (largest absolute difference reported).
 
@@ -17,7 +18,7 @@ import time
 import torch
 
 from .load_pretrained import fetch
-from .transformer import BertModel, WordPieceTokenizer, pad_batch
+from .transformer import BertModel, DecisionClassifier, WordPieceTokenizer, pad_batch, segment_types
 
 MAX_LEN = 48
 
@@ -48,6 +49,16 @@ def main() -> None:
         wrong = [i for i, (a, b) in enumerate(zip(ours, theirs)) if a != b]
         print(f"tokenizer: {len(texts)} headlines, {len(wrong)} differ"
               + (f"; first: {texts[wrong[0]]!r} ours {ours[wrong[0]]} theirs {theirs[wrong[0]]}" if wrong else ""))
+
+        # Pair encoding, as the Jev-style head uses it: a question, then the headline.
+        question, candidates = DecisionClassifier.QUESTIONS["choice"]
+        prompt = question + "\n" + " | ".join(candidates)
+        pairs = [tokenizer.encode_pair(prompt, text) for text in texts[:20000]]
+        reference_pairs = reference([prompt] * len(pairs), texts[:len(pairs)], truncation=True, max_length=MAX_LEN)
+        wrong_pairs = sum(a != b for a, b in zip(pairs, reference_pairs["input_ids"]))
+        types = segment_types(pad_batch(pairs), tokenizer.sep).tolist()
+        wrong_types = sum(row[:len(ids)] != expected for row, ids, expected in zip(types, pairs, reference_pairs["token_type_ids"]))
+        print(f"pair encoding: {len(pairs)} (question, headline) pairs, {wrong_pairs} id lists and {wrong_types} segment-type lists differ")
 
         model = BertModel(**config)
         model.load_state_dict(state_dict, strict=True)

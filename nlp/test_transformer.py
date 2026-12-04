@@ -6,7 +6,8 @@ import unittest
 
 import torch
 
-from nlp.transformer import BertModel, WordPieceTokenizer, basic_tokenize, pad_batch, vocab_from_b85, vocab_to_b85
+from nlp.transformer import (BertModel, DecisionClassifier, WordPieceTokenizer, basic_tokenize, pad_batch,
+                             segment_types, vocab_from_b85, vocab_to_b85)
 
 # A tiny WordPiece vocabulary in the layout of bert-base-uncased.
 VOCAB = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "u", ".", "s", "and", "china", "strike", "historic", "##ly",
@@ -40,6 +41,13 @@ class TokenizerTest(unittest.TestCase):
     def test_vocabulary_round_trip(self):
         self.assertEqual(vocab_from_b85(vocab_to_b85(VOCAB)), VOCAB)
 
+    def test_pair_encoding(self):
+        self.assertEqual(self.tok.encode_pair("china strike", "china"), [2, 8, 9, 3, 8, 3])
+
+    def test_a_long_pair_shortens_the_longer_side_first(self):
+        tight = WordPieceTokenizer(VOCAB, max_len=7)  # room for 4 tokens besides [CLS] [SEP] [SEP]
+        self.assertEqual(tight.encode_pair("china strike", "china and china"), [2, 8, 9, 3, 8, 7, 3])
+
     def test_pad_batch(self):
         self.assertEqual(pad_batch([[2, 8, 9], [2, 8]]).tolist(), [[2, 8, 9], [2, 8, 0]])
 
@@ -62,6 +70,21 @@ class EncoderTest(unittest.TestCase):
         model = self.model(type_vocab_size=0)
         self.assertIsNone(model.embeddings.token_type_embeddings)
         self.assertEqual(tuple(model(torch.tensor([[2, 8, 9, 3]])).shape), (1, 4, 16))
+
+    def test_segment_types_follow_the_first_sep(self):
+        ids = torch.tensor([[2, 8, 9, 3, 8, 3], [2, 8, 3, 8, 0, 0]])
+        self.assertEqual(segment_types(ids, sep=3).tolist(), [[0, 0, 0, 0, 1, 1], [0, 0, 0, 1, 0, 0]])
+
+    def test_decision_heads_score_every_candidate(self):
+        torch.manual_seed(0)
+        config = dict(vocab_size=len(VOCAB), hidden_size=16, num_hidden_layers=2, num_attention_heads=2,
+                      intermediate_size=32, max_position_embeddings=64, type_vocab_size=2)
+        model = DecisionClassifier(config, WordPieceTokenizer(VOCAB, max_len=64)).eval()
+        texts = ["china strike", "china"]
+        for kind, (_, candidates) in DecisionClassifier.QUESTIONS.items():
+            ids, types = model.encode(kind, texts)
+            self.assertEqual(tuple(model(ids, types, kind).shape), (2, len(candidates)))
+        self.assertTrue(all(prediction in (0, 1) for prediction in model.predict(texts)))
 
 
 if __name__ == "__main__":

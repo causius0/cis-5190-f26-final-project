@@ -5,8 +5,16 @@ Trains only on `load_split("train")`, the provided links plus the scraped
 they are what the checkpoint is chosen on (data_prep/README.md,
 "Contamination"). The weights with the best validation accuracy are kept.
 
+Two head designs on the same encoder:
+  --head cls        one linear layer on the [CLS] state (BertClassifier)
+  --head decision   Jev-style typed decision heads (DecisionClassifier): the
+                    headline is read together with a yes/no, a multiple-choice
+                    and an ordered question; each training batch asks one of
+                    them, and the multiple-choice head is what is scored
+
     .venv/bin/python -m nlp.finetune --pretrained distilbert-base-uncased
     .venv/bin/python -m nlp.finetune --pretrained bert-base-uncased --epochs 2
+    .venv/bin/python -m nlp.finetune --pretrained google/electra-small-discriminator --head decision
     .venv/bin/python -m nlp.export runs/bert-base-uncased     # -> submission/<name>/
 
 Runs on the Mac GPU (MPS) when there is one. Settings and results go to
@@ -27,7 +35,7 @@ import torch
 import torch.nn.functional as F
 
 from .load_pretrained import fetch, load_encoder
-from .transformer import BertClassifier, WordPieceTokenizer, pad_batch
+from .transformer import BertClassifier, DecisionClassifier, WordPieceTokenizer, pad_batch, segment_types
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FOX, NBC = 0, 1
@@ -42,7 +50,8 @@ def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pretrained", required=True,
                     help="Hugging Face repo, e.g. bert-base-uncased, distilbert-base-uncased, google/electra-small-discriminator")
-    ap.add_argument("--name", default=None, help="run name (default: the last element of the repo id)")
+    ap.add_argument("--head", default="cls", choices=["cls", "decision"], help="see the module docstring")
+    ap.add_argument("--name", default=None, help="run name (default: the repo id's last element, plus -decision for that head)")
     ap.add_argument("--epochs", type=int, default=2)
     ap.add_argument("--batch-size", type=int, default=64)
     ap.add_argument("--lr", type=float, default=None, help="default: 3e-5 for encoders of 100M+ parameters, else 5e-5")
@@ -63,6 +72,66 @@ def shown(path: Path) -> Path:
     return path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path
 
 
+class PlainHead:
+    """BertClassifier as the training loop sees it: one question, the class itself."""
+    kinds = ("class",)
+    scored_as = "class"
+
+    def __init__(self, model: BertClassifier):
+        self.model = model
+
+    def encode(self, texts: list[str]) -> dict:
+        return {"class": [self.model.tokenizer.encode(text) for text in texts]}
+
+    def logits(self, ids: torch.Tensor, kind: str) -> torch.Tensor:
+        return self.model(ids)
+
+    def target(self, kind: str, labels, n_words) -> np.ndarray:
+        return labels
+
+    def loss(self, ids, target, kind: str, class_weights: torch.Tensor) -> torch.Tensor:
+        return F.cross_entropy(self.model(ids), target, weight=class_weights)
+
+
+class DecisionHead:
+    """DecisionClassifier as the training loop sees it: one question type per training batch."""
+    kinds = ("noul", "choice", "score")
+    scored_as = "choice"
+
+    def __init__(self, model: DecisionClassifier):
+        self.model = model
+
+    def encode(self, texts: list[str]) -> dict:
+        encoded = {}
+        for kind in self.kinds:
+            question, candidates = self.model.QUESTIONS[kind]
+            prompt = question + "\n" + " | ".join(candidates)
+            encoded[kind] = [self.model.tokenizer.encode_pair(prompt, text) for text in texts]
+        return encoded
+
+    def logits(self, ids: torch.Tensor, kind: str) -> torch.Tensor:
+        return self.model(ids, segment_types(ids, self.model.tokenizer.sep), kind)
+
+    def target(self, kind: str, labels, n_words) -> np.ndarray:
+        if kind == "noul":
+            return (labels == FOX).astype(np.int64)  # candidates ("no", "yes") to: Is this from Fox News?
+        if kind == "choice":
+            return labels  # candidates ("Fox News", "NBC News")
+        return np.where(n_words <= 6, 0, np.where(n_words <= 10, 1, 2))  # at most 6 / 7 to 10 / 11 or more words
+
+    def loss(self, ids, target, kind: str, class_weights: torch.Tensor) -> torch.Tensor:
+        logits = self.logits(ids, kind)
+        # class_weights are (Fox, NBC); the yes/no candidates are ordered (no, yes) = (NBC, Fox).
+        weight = None if kind == "score" else class_weights.flip(0) if kind == "noul" else class_weights
+        loss = F.cross_entropy(logits, target, weight=weight)
+        if kind == "score":  # ordered candidates: the cumulative distribution should be right too
+            levels = logits.shape[1] - 1
+            cdf = logits.softmax(-1).cumsum(-1)[:, :levels]
+            expected = (torch.arange(levels, device=target.device)[None, :] >= target[:, None]).float()
+            loss = loss + 0.1 * ((cdf - expected) ** 2).mean()
+        return loss
+
+
 def metrics(preds: np.ndarray, labels) -> dict:
     """Accuracy and per-outlet recall, as required for the report."""
     y = np.asarray(labels)
@@ -72,14 +141,15 @@ def metrics(preds: np.ndarray, labels) -> dict:
 
 
 @torch.no_grad()
-def predict(model: BertClassifier, encoded: list[list[int]], device: str, batch_size: int = 256) -> np.ndarray:
-    """Class ids for encoded headlines, in order."""
-    was_training = model.training
-    model.eval()
+def predict(head, encoded: list[list[int]], device: str, batch_size: int = 256) -> np.ndarray:
+    """Class ids for encoded headlines, in order, asked the scored question."""
+    was_training = head.model.training
+    head.model.eval()
     preds = []
     for start in range(0, len(encoded), batch_size):
-        preds += model(pad_batch(encoded[start:start + batch_size]).to(device)).argmax(dim=-1).tolist()
-    model.train(was_training)
+        ids = pad_batch(encoded[start:start + batch_size]).to(device)
+        preds += head.logits(ids, head.scored_as).argmax(dim=-1).tolist()
+    head.model.train(was_training)
     return np.array(preds)
 
 
@@ -87,7 +157,8 @@ def main() -> None:
     from data_prep import load_split, texts_and_labels
 
     args = parse_args()
-    args.name = args.name or args.pretrained.rstrip("/").split("/")[-1]
+    suffix = "" if args.head == "cls" else f"-{args.head}"
+    args.name = args.name or args.pretrained.rstrip("/").split("/")[-1] + suffix
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     device = args.device
@@ -96,20 +167,22 @@ def main() -> None:
 
     config, vocab, state_dict = fetch(args.pretrained)
     tokenizer = WordPieceTokenizer(vocab, max_len=args.max_len)
-    model = BertClassifier(config, tokenizer)
+    model = BertClassifier(config, tokenizer) if args.head == "cls" else DecisionClassifier(config, tokenizer)
     load_encoder(model.bert, state_dict, args.pretrained)
     parameters = sum(p.numel() for p in model.parameters())
     if args.lr is None:
         args.lr = 3e-5 if parameters >= 100e6 else 5e-5
     model.to(device)
+    head = PlainHead(model) if args.head == "cls" else DecisionHead(model)
 
     train_rows, val_rows = load_split("train"), load_split("val")
     X_train, y_train = texts_and_labels(train_rows)
     X_val, y_val = texts_and_labels(val_rows)
-    t(f"{args.pretrained}: {parameters / 1e6:.1f}M parameters | {len(X_train)} training headlines | {len(X_val)} validation headlines | {device}")
-    encoded_train = [tokenizer.encode(text) for text in X_train]
-    encoded_val = [tokenizer.encode(text) for text in X_val]
-    labels_train = np.array(y_train)
+    t(f"{args.pretrained} + {args.head} head: {parameters / 1e6:.1f}M parameters | {len(X_train)} training headlines | "
+      f"{len(X_val)} validation headlines | {device}")
+    encoded = head.encode(X_train)
+    encoded_val = head.encode(X_val)[head.scored_as]
+    labels_train, n_words_train = np.array(y_train), np.array([int(row["n_words"]) for row in train_rows])
 
     # Class weights: the training table has more Fox than NBC links, and the
     # leaderboard's hidden set is roughly balanced (url_train.csv is 49/51).
@@ -125,7 +198,7 @@ def main() -> None:
         optimizer, lambda step: step / warmup_steps if step < warmup_steps else (total_steps - step) / (total_steps - warmup_steps))
 
     def validate(step: int, best: dict) -> dict:
-        result = metrics(predict(model, encoded_val, device), y_val)
+        result = metrics(predict(head, encoded_val, device), y_val)
         t(f"step {step:6d} | val accuracy {result['accuracy']:.4f} | Fox recall {result['fox_recall']:.4f} | NBC recall {result['nbc_recall']:.4f}")
         if result["accuracy"] > best["result"]["accuracy"]:
             best.update(result=result, step=step,
@@ -135,23 +208,27 @@ def main() -> None:
     started = time.time()
     best: dict = {"result": {"accuracy": -1.0}, "step": 0, "weights": None}
     rng = np.random.default_rng(args.seed)
-    step, running = 0, []
+    step, batch_number, running = 0, 0, []
     model.train()
     for epoch in range(1, args.epochs + 1):
         order = rng.permutation(n)
         for start in range(0, n, args.batch_size):
+            kind = head.kinds[batch_number % len(head.kinds)]  # one question type per batch
             index = order[start:start + args.batch_size]
-            logits = model(pad_batch([encoded_train[i] for i in index]).to(device))
-            loss = F.cross_entropy(logits, torch.from_numpy(labels_train[index]).to(device), weight=class_weights)
+            ids = pad_batch([encoded[kind][i] for i in index]).to(device)
+            target = torch.from_numpy(head.target(kind, labels_train[index], n_words_train[index])).to(device)
+            loss = head.loss(ids, target, kind, class_weights)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
             scheduler.step()
             optimizer.zero_grad(set_to_none=True)
             step += 1
+            batch_number += 1
             running.append(loss.item())
             if step % 200 == 0:
-                t(f"epoch {epoch} step {step:6d}/{total_steps} | loss {np.mean(running):.4f} | lr {scheduler.get_last_lr()[0]:.2e} | {step / (time.time() - started):.2f} steps/s")
+                t(f"epoch {epoch} step {step:6d}/{total_steps} | loss {np.mean(running):.4f} | "
+                  f"lr {scheduler.get_last_lr()[0]:.2e} | {step / (time.time() - started):.2f} steps/s")
                 running = []
             if args.eval_every and step % args.eval_every == 0:
                 best = validate(step, best)
@@ -165,7 +242,7 @@ def main() -> None:
 
     # The score on the rows whose section also occurs in url_train.csv: the
     # closer proxy for the leaderboard (see data_prep/README.md, step 7).
-    preds = predict(model, encoded_val, device)
+    preds = predict(head, encoded_val, device)
     proxy = np.array([row["in_original_section"] == "True" for row in val_rows])
     proxy_accuracy = float((preds[proxy] == np.array(y_val)[proxy]).mean())
 
@@ -173,11 +250,11 @@ def main() -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     torch.save(best["weights"], run_dir / "model.pt")
     seconds = round(time.time() - started)
-    record = {"name": args.name, "family": "transformer", "pretrained": args.pretrained, "parameters": parameters, "device": device,
-              "train_rows": len(X_train), "val_rows": len(X_val), "epochs": args.epochs, "steps": step,
-              "batch_size": args.batch_size, "lr": args.lr, "max_len": args.max_len, "seconds": seconds,
-              "best_step": best["step"], **best["result"], "val_accuracy_provided_sections": proxy_accuracy,
-              "when": datetime.now().isoformat(timespec="seconds")}
+    record = {"name": args.name, "family": "transformer", "head": args.head, "pretrained": args.pretrained,
+              "parameters": parameters, "device": device, "train_rows": len(X_train), "val_rows": len(X_val),
+              "epochs": args.epochs, "steps": step, "batch_size": args.batch_size, "lr": args.lr, "max_len": args.max_len,
+              "seconds": seconds, "best_step": best["step"], **best["result"],
+              "val_accuracy_provided_sections": proxy_accuracy, "when": datetime.now().isoformat(timespec="seconds")}
     (run_dir / "config.json").write_text(json.dumps(
         {"model": config, "max_len": args.max_len, "vocab_size": len(vocab), "record": record}, indent=2) + "\n")
     (run_dir / "vocab.txt").write_text("\n".join(vocab), encoding="utf-8")  # nlp/export.py embeds it in model.py

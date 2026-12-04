@@ -60,7 +60,7 @@ FOOTER = '''
 TOKENIZER = WordPieceTokenizer(vocab_from_b85(VOCAB_B85), MAX_LEN)
 
 
-class Model(BertClassifier):
+class Model({base}):
     """Instantiable without arguments, as the backend requires. It then loads
     model.pt into this object and calls predict(batch) with headline strings."""
 
@@ -85,9 +85,10 @@ def model_py_source(run: dict, vocab: list[str]) -> str:
     packed = vocab_to_b85(vocab)
     literal = "\n".join(f'    "{packed[i:i + 100]}"' for i in range(0, len(packed), 100))
     record = run["record"]
+    base = "DecisionClassifier" if record.get("head") == "decision" else "BertClassifier"
     return (HEADER.format(name=record["name"], pretrained=record["pretrained"], config=run["model"],
                           max_len=run["max_len"], vocab=literal)
-            + submission_code() + FOOTER)
+            + submission_code() + FOOTER.format(base=base))
 
 
 def main() -> None:
