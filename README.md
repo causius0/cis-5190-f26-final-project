@@ -17,6 +17,26 @@ X_train, y_train = texts_and_labels(load_split("train"))  # 0 = FoxNews, 1 = NBC
 X_val, y_val = texts_and_labels(load_split("val"))
 ```
 
+## NLP track: pretrained transformers (`nlp/`)
+
+The leaderboard backend has no `transformers` package, so `nlp/transformer.py` carries a
+BERT-family encoder and the WordPiece tokenizer in plain PyTorch. `nlp/export.py` copies that
+code verbatim into the submitted `model.py`, with the vocabulary embedded, so the code that
+trains the model is the code that runs on the leaderboard. `nlp/verify.py` checks the tokenizer
+and the encoder against Hugging Face on every headline of the training and validation tables.
+
+```bash
+uv venv --python 3.12 .venv                              # torch 2.9.1 is the backend's version
+uv pip install --python .venv/bin/python -r requirements-nlp.txt
+.venv/bin/python -m nlp.verify                           # tokenizer and encoder vs Hugging Face
+.venv/bin/python -m nlp.finetune --pretrained bert-base-uncased
+.venv/bin/python -m nlp.export runs/bert-base-uncased    # -> submission/<name>/, then eval_project_b.py
+```
+
+Models train on `load_split("train")` only and are chosen on the 2026 validation table. Every
+score goes into `results/models.jsonl` (`analysis/record_result.py` for any leaderboard-style
+model) and `analysis/line_charts.py` draws the line charts the report needs.
+
 ## Collecting more training links
 
 `data/url_train.csv` has 4,800 labeled links. We add more by reading each site's public

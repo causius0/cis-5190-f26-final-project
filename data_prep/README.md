@@ -81,6 +81,13 @@ Two different things can leak into a score.
   hidden links. We do not do that deliberately, and we report our validation
   score next to the leaderboard score.
 
+One of our own checkpoints shows how large the effect is. `src/model.pt` of
+2026-11-05 was trained on a 32k file of 2026 links, before the tables existed.
+On validation links that were in that file it scores 0.950; on validation
+links it never saw, 0.798. Its 0.858 on the whole table is therefore not a
+valid score, it is left out of `results/models.jsonl`, and it is not
+submitted. Models are trained from `load_split("train")` only.
+
 ## Processing steps and why
 
 | # | Step | Why |

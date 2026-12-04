@@ -1,0 +1,11 @@
+# Training environment for the NLP track (nlp/) and the analysis scripts.
+# The leaderboard backend itself has only the packages in requirements.txt;
+# torch is pinned to the backend's version so that what we test is what runs.
+torch==2.9.1
+transformers
+safetensors
+huggingface_hub
+numpy
+pandas
+scikit-learn
+matplotlib
