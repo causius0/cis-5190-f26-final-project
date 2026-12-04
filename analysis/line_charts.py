@@ -41,9 +41,10 @@ def main() -> None:
             ax.plot([r["iteration"] for r in points], [r[key] for r in points], marker="o", color=color, label=family)
             for r in points:
                 ax.annotate(f"{r['name']}\n{r[key]:.4f}" if key == "accuracy" else f"{r['name']}\n{r[key]:.3g} ms",
-                            (r["iteration"], r[key]), textcoords="offset points", xytext=(0, 9 if key == "accuracy" else 0),
+                            (r["iteration"], r[key]), textcoords="offset points", xytext=(0, 9),
                             ha="center", fontsize=7.5)
         ax.set_xticks([r["iteration"] for r in records])
+        ax.set_xlim(0.5, len(records) + 0.5)  # room for the labels of the first and last point
         ax.set_xlabel("model iteration (order recorded in results/models.jsonl)")
         ax.set_title(title)
         ax.set_ylabel(ylabel)

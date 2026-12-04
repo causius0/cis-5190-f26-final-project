@@ -1,1 +1,2 @@
 {"name": "Course baseline", "family": "baseline", "model": "baseline/model.py", "weights": "baseline/model.pt", "num_examples": 72422.0, "avg_infer_ms": 0.008, "total_infer_s": 0.605, "accuracy": 0.72344, "val_csv": "scraped_val.csv", "when": "2026-12-04T14:14:38"}
+{"name": "BERT-base", "family": "transformer", "model": "submission/bert-base-uncased/model.py", "weights": "submission/bert-base-uncased/model.pt", "num_examples": 72422.0, "avg_infer_ms": 3.589, "total_infer_s": 259.896, "accuracy": 0.917221, "val_csv": "scraped_val.csv", "when": "2026-12-04T15:18:28"}
