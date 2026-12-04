@@ -55,6 +55,11 @@ link (7 minutes for 8,000 links).
 `--half` on `nlp.export.py` stores the weights in float16: half the upload size and the same score
 (BERT-base 0.9172 either way, 218 MB instead of 436 MB).
 
+On the leaderboard (Dec 4) the float16 BERT-base scored 0.9502 on `url_val16k` at 6.2 ms per link,
+against 0.755 for the course baseline. The hidden set runs about 3 points above our validation set
+for both models (0.7234 and 0.9172 here), which suggests it is a little easier for both rather than
+measuring something else. Models are still chosen on the validation set.
+
 `--head decision` trains a Jev-style variant on the same encoder: the headline is read together
 with a yes/no, a multiple-choice and an ordered question, and one head per question type scores
 every candidate without generating text. It is the same encoder with a different head, not a
