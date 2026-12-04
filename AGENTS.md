@@ -2,7 +2,7 @@
 
 Guidance for AI coding agents (and teammates) working in this repository.
 
-**Progress log:** before you finish, append a one-liner to [`progress.md`](progress.md) — date, name, time, last thing you did.
+**Progress log:** before you finish, append a one-liner to [`progress.md`](progress.md) — date, name, time, last thing you did. Log it under the name of the team member you are working for (`Andrea` when unspecified), never under the agent's own name: the work is theirs and they are accountable for it.
 
 ## Project
 
@@ -88,3 +88,4 @@ Ensembles are allowed but must live inside the one `Model` class so all weights 
 - Python 3.11+; mirror the backend env (`torch==2.9.1`); keep `requirements.txt` in sync.
 - Don't commit model checkpoints, datasets, or scraped caches — use `.gitignore`; keep the scraper + link lists in-repo so data collection is reproducible (the report must describe it).
 - Any submission artifact must pass `eval_project_b.py` locally before upload.
+- Train from the shared tables (`from data_prep import load_split`), not from a hand-merged CSV. New 2026 scrapes go to the validation set by way of `python3 data_prep/build.py --scraped …`.
