@@ -31,7 +31,7 @@ from .transformer import vocab_to_b85
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-HEADER = '''"""{name}: {pretrained} fine-tuned to tell Fox News and NBC News headlines apart.
+HEADER = '''"""{pretrained} fine-tuned to tell Fox News and NBC News headlines apart.
 
 Self-contained on purpose: the leaderboard backend has no ``transformers``
 package, so this file carries the encoder, the WordPiece tokenizer and the
@@ -90,7 +90,7 @@ def model_py_source(run: dict, vocab: list[str]) -> str:
     literal = "\n".join(f'    "{packed[i:i + 100]}"' for i in range(0, len(packed), 100))
     record = run["record"]
     base = "DecisionClassifier" if record.get("head") == "decision" else "BertClassifier"
-    return (HEADER.format(name=record["name"], pretrained=record["pretrained"], config=run["model"],
+    return (HEADER.format(pretrained=record["pretrained"], config=run["model"],
                           max_len=run["max_len"], vocab=literal)
             + submission_code() + FOOTER.format(base=base))
 
