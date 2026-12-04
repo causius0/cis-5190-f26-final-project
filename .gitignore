@@ -9,3 +9,4 @@ runs/
 submission/
 src/model.pt
 .DS_Store
+results/val_probs/

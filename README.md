@@ -38,10 +38,35 @@ details go to `results/finetune.jsonl`; the score of each exported model on the 
 path goes to `results/models.jsonl` (`analysis/record_result.py`), which is what
 `analysis/line_charts.py` draws.
 
+### Results on the 2026 validation links
+
+`eval_project_b.py` on the 72,422 scraped 2026 links, which none of the models trained on. Time
+per link is measured on the local CPU with nothing else running; the leaderboard allows 52 ms per
+link (7 minutes for 8,000 links).
+
+| Model | Parameters | Accuracy | Fox recall | NBC recall | ms per link | Training time |
+|---|---|---|---|---|---|---|
+| Course baseline | — | 0.7234 | — | — | 0.008 | — |
+| BERT-base | 109M | 0.9172 | 0.927 | 0.904 | 2.9 | 60 min |
+| DistilBERT | 66M | 0.9131 | 0.925 | 0.897 | 1.5 | 30 min |
+| ELECTRA-small | 14M | 0.9111 | 0.919 | 0.901 | 0.55 | 9 min |
+| ELECTRA-small, Jev-style heads | 14M | 0.9071 | 0.916 | 0.895 | 0.83 | 17 min |
+
+`--half` on `nlp.export.py` stores the weights in float16: half the upload size and the same score
+(BERT-base 0.9172 either way, 218 MB instead of 436 MB).
+
 `--head decision` trains a Jev-style variant on the same encoder: the headline is read together
 with a yes/no, a multiple-choice and an ordered question, and one head per question type scores
-every candidate without generating text. It is BERT with a different head rather than a different
-encoder, and exists to be compared with the plain head.
+every candidate without generating text. It is the same encoder with a different head, not a
+different model family. After two epochs it scored 0.9071 against 0.9111 for the plain head on the
+same ELECTRA-small encoder, and its longer input (question plus headline) costs about 1.5 times
+the inference time. Its validation score was still rising at the last step, so this compares equal
+epochs rather than converged models.
+
+`nlp/validation_predictions.py` stores each model's P(NBC) for every validation link and reports
+what averaging several models would score (the leaderboard allows an ensemble inside one `Model`;
+BERT-base, DistilBERT and ELECTRA-small together score 0.9199). `nlp/error_analysis.py` breaks one
+model's errors down by headline length, month and section.
 
 ## Collecting more training links
 
