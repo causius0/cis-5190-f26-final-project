@@ -65,6 +65,14 @@ link (7 minutes for 8,000 links).
 | ELECTRA-small, Jev-style heads | 14M | 3 | 0.9097 | 0.929 | 0.884 | 0.83 | 27 min |
 | Ensemble: BERT-base (2 epochs) + ELECTRA-small (3 epochs) | 123M | — | 0.9222 | 0.925 | 0.918 | 3.5 | 75 min |
 | Text CNN, from scratch | 4.1M | 8 | 0.8700 | 0.906 | 0.824 | 0.56 | 4 min |
+| Small transformer, from scratch | 11.0M | 10 | 0.8777 | 0.882 | 0.871 | 0.20 | 18 min |
+
+From scratch, with the same tokenizer and vocabulary but no pretrained weights: the text CNN
+reaches 0.8700 and the small transformer 0.8777, both trained in under 20 minutes. That is 14 to
+15 points above the course baseline and about 4 points below BERT-base, which is what pretraining
+buys on 264k headlines. Their learning rates were chosen on validation among three values (at two
+or three epochs: CNN 0.8674 to 0.8717, transformer 0.8466 to 0.8711). Neither helps the ensemble:
+too weak to pull the average up.
 
 Three epochs against two: in every three-epoch run the best checkpoint came at step 8,000 or
 10,000 of 12,408 and validation fell afterwards, so these models start to overfit at about two

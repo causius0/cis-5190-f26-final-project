@@ -3,6 +3,7 @@
 Every agent or teammate who makes changes to this repo appends a one-liner here:
 `MM/DD Name HH:MM am/pm — last thing they did`. Newest entry first.
 
+- 12/04 Andrea 11:15 pm — small transformer from scratch 0.8777 on validation (lr 5e-4 chosen among 1e-3, 5e-4, 2e-4; 10 epochs, 18 min); from-scratch models do not help the ensemble (0.9196 to 0.9201 against 0.9222); overnight sweep started 11:10 pm
 - 12/04 Andrea 10:45 pm — three-epoch runs done (BERT-base 0.9150, DistilBERT 0.9133, ELECTRA-small 0.9143, Jev-style 0.9097: every best checkpoint at step 8,000 or 10,000 of 12,408); ensemble of BERT-base + ELECTRA-small 0.9222 on validation, 245 MB in float16 (13 combinations compared); text CNN from scratch 0.8700; chart redrawn with numbered points and a model list; fixed a race in analysis/record_result.py that had lost the ELECTRA-small 3-epoch record (re-recorded and put back at its place)
 - 12/04 Andrea 8:45 pm — dataset on the Hugging Face Hub: causius0/cis5190-fox-nbc-headlines (private for now; url_train.csv, original/train/validation/extended tables, the raw scrape files, build report and a dataset card; 810 MB) via data_prep/publish_hf.py
 - 12/04 Andrea 8:55 pm — nlp/HYPERPARAMETERS.md: every hyperparameter with its arXiv source (BERT, RoBERTa, ELECTRA, Mosbach et al., Zhang et al., AdamW, Kim 2014, Buda et al., ...); ELECTRA's paper says small models want a higher learning rate, so ELECTRA-small is added to tonight's sweep at 1e-4 to 3e-4; overnight sweep queued: BERT-base seed 43, lr 2e-5 and 5e-5, weight decay 0 and 0.1, no warm-up, batch 32
