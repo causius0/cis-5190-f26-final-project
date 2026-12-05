@@ -3,6 +3,7 @@
 Every agent or teammate who makes changes to this repo appends a one-liner here:
 `MM/DD Name HH:MM am/pm — last thing they did`. Newest entry first.
 
+- 12/05 Andrea 3:10 pm — BERT-base with the Jev-style decision heads (3 epochs): 0.9130 on validation, 5.3 ms per link, against 0.9150 for the plain head at 3 epochs and 0.9172 at 2; does not help the ensemble (0.9193 with both heads, 0.9211 added to the best pair); 24 models recorded; chart redrawn
 - 12/05 Andrea 1:05 pm — analysis/pca_classifiers.py: PCA (TruncatedSVD) before logistic regression lowers TF-IDF from 0.8465 to 0.7620-0.7989 (64-512 dimensions); PCA on frozen BERT vectors lowers 0.8365 to 0.7961-0.8268; a perceptron is lower throughout; nothing exported
 - 12/05 Andrea 12:45 pm — report/notes.md: everything the report needs in the template's order (data, cleaning, split, iterations, evaluation, exploratory components, contributions, assets), each number checked against its file; error analysis of BERT-base written into the README (it had only been in chat)
 - 12/05 Andrea 12:25 pm — nlp/frozen_embeddings.py: pretrained BERT-base vectors left frozen with a logistic regression on top score 0.8370 on validation, 8 points below fine-tuning the same encoder; BERT-base with the Jev-style heads training (done about 1:40 pm)

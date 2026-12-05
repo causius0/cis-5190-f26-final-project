@@ -72,12 +72,12 @@ In order, with validation accuracy; all through the official evaluator (`results
 | 12 | Text CNN, from scratch | 0.8700 | 0.56 | 4.1M | no pretrained weights |
 | 13 | Small transformer, from scratch | 0.8777 | 0.20 | 11.0M | no pretrained weights |
 | 14–23 | Hyperparameter check (ELECTRA-small at three higher rates; BERT-base at two other rates, two weight decays, no warm-up, batch 32, second seed) | 0.9053 to 0.9169 | | | none beat the default |
+| 24 | BERT-base, Jev-style heads, 3 epochs | 0.9130 | 5.3 | 110M | the typed heads on the bigger encoder |
 
 Not exported, validation only (`results/finetune.jsonl`): frozen BERT-base vectors with a logistic
-regression, 0.8370; PCA before logistic regression or a perceptron (section 6, item 8); BERT-base
-with the Jev-style heads, in progress.
+regression, 0.8370; PCA before logistic regression or a perceptron (section 6, item 8).
 
-The chart for the report is `analysis/line_charts.png`: accuracy and inference time for all 23
+The chart for the report is `analysis/line_charts.png`: accuracy and inference time for all 24
 recorded models, the baseline included, in iteration order.
 
 ## 5. Evaluation protocol and results
@@ -113,9 +113,11 @@ recorded models, the baseline included, in iteration order.
    encoder. (`nlp/finetune.py --from-scratch`, `nlp/frozen_embeddings.py`)
 2. **A Jev-style decision head.** The headline is read together with a yes/no, a multiple-choice
    and an ordered question; one head per question type scores the candidates, nothing is generated.
-   On ELECTRA-small it stays behind the plain head: 0.9071 against 0.9111 after two epochs, 0.9097
-   against 0.9143 after three. It costs 1.5 times the inference time because the input is longer.
-   (`--head decision`, `nlp/transformer.py`, `DecisionClassifier`)
+   It stays behind the plain head on both encoders: on ELECTRA-small 0.9071 against 0.9111 after
+   two epochs and 0.9097 against 0.9143 after three; on BERT-base 0.9130 against 0.9150 after
+   three (0.9172 after two). The longer input costs 1.5 times the inference time on ELECTRA-small
+   and nearly double on BERT-base, and it does not help an ensemble (BERT-base with both heads:
+   0.9193). (`--head decision`, `nlp/transformer.py`, `DecisionClassifier`)
 3. **Hyperparameters with their sources.** Each default is tied to the paper it comes from (BERT,
    RoBERTa, ELECTRA, the fine-tuning stability study, AdamW, Kim 2014, a class-imbalance study),
    and each was varied on validation: nothing beat the default. The BERT-base runs lie within
@@ -132,7 +134,6 @@ recorded models, the baseline included, in iteration order.
    none: encoder and WordPiece tokenizer written to match Hugging Face, tokenizer identical on
    every headline and encoder outputs within 6e-5; the same code trains and ships.
    (`nlp/transformer.py`, `nlp/verify.py`, `nlp/export.py`)
-
 8. **Does dimensionality reduction help a simple classifier?** No. TF-IDF vectors (296,710
    features) with logistic regression score 0.8465; reduced first to 64, 128, 256 or 512
    dimensions (TruncatedSVD) they score 0.7620, 0.7715, 0.7829, 0.7989. Frozen BERT vectors
@@ -174,6 +175,9 @@ From the git history; each member should write their own paragraph.
 
 ## 10. Still open
 
-- The BERT-base Jev-style run (three epochs) and its ensemble check.
+- Whether AI-generated training data is acceptable: the assignment text does not say; waiting for
+  the course staff before anything is trained on it.
 - Report text and the video, in which every member presents.
 - Nelson's and Siri's results and paragraphs.
+- The dataset is private on the Hub; it has to be readable by the graders when the report links
+  to it.

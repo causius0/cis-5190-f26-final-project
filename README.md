@@ -63,6 +63,7 @@ link (7 minutes for 8,000 links).
 | ELECTRA-small | 14M | 3 | 0.9143 | 0.910 | 0.920 | 0.55 | 15 min |
 | ELECTRA-small, Jev-style heads | 14M | 2 | 0.9071 | 0.916 | 0.895 | 0.83 | 17 min |
 | ELECTRA-small, Jev-style heads | 14M | 3 | 0.9097 | 0.929 | 0.884 | 0.83 | 27 min |
+| BERT-base, Jev-style heads | 110M | 3 | 0.9130 | 0.913 | 0.914 | 5.3 | 230 min |
 | Ensemble: BERT-base (2 epochs) + ELECTRA-small (3 epochs) | 123M | — | 0.9222 | 0.925 | 0.918 | 3.3 | 75 min |
 | Text CNN, from scratch | 4.1M | 8 | 0.8700 | 0.906 | 0.824 | 0.56 | 4 min |
 | Small transformer, from scratch | 11.0M | 10 | 0.8777 | 0.882 | 0.871 | 0.20 | 18 min |
@@ -168,9 +169,12 @@ validation.
 with a yes/no, a multiple-choice and an ordered question, and one head per question type scores
 every candidate without generating text. It is the same encoder with a different head, not a
 different model family. After two epochs it scored 0.9071 against 0.9111 for the plain head on the
-same ELECTRA-small encoder, and 0.9097 against 0.9143 after three; its longer input (question
-plus headline) costs about 1.5 times the inference time. On this task the typed heads do not
-beat a single linear layer.
+same ELECTRA-small encoder, and 0.9097 against 0.9143 after three. On BERT-base it is the same:
+0.9130 after three epochs against 0.9150 for the plain head after three and 0.9172 after two. Its
+longer input (question plus headline) costs about 1.5 times the inference time on ELECTRA-small
+and close to double on BERT-base (5.3 against 2.9 ms per link), and it does not help the ensemble
+either: BERT-base with both heads together scores 0.9193, below BERT-base with ELECTRA-small. On
+this task the typed heads do not beat a single linear layer, on either encoder.
 
 `--from-scratch` trains without pretrained weights, which the assignment does not require:
 embeddings included, everything is learned from the training table, with the same tokenizer and
