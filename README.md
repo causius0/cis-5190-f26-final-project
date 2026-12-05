@@ -94,6 +94,13 @@ seed; ELECTRA-small at 1e-4 to 3e-4. Nothing beat the defaults: the BERT-base ru
 rates were worse. The values, the results and the source behind each default are in
 [`nlp/HYPERPARAMETERS.md`](nlp/HYPERPARAMETERS.md).
 
+Frozen embeddings: with the encoder left exactly as pretrained, each headline reduced to one
+768-dimensional BERT-base vector and only a logistic regression trained on top
+(`nlp/frozen_embeddings.py`), validation accuracy is 0.8370, whatever the regularization. So
+converting the text to embeddings by itself does not help: fine-tuning the same encoder is worth
+8 points on top, and even the from-scratch text CNN (0.8700) does better than a linear read-out
+of frozen BERT.
+
 `--half` on `nlp.export.py` stores the weights in float16: half the upload size and the same score
 (BERT-base 0.9172 either way, 218 MB instead of 436 MB).
 
