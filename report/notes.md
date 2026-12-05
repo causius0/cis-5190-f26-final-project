@@ -74,7 +74,8 @@ In order, with validation accuracy; all through the official evaluator (`results
 | 14–23 | Hyperparameter check (ELECTRA-small at three higher rates; BERT-base at two other rates, two weight decays, no warm-up, batch 32, second seed) | 0.9053 to 0.9169 | | | none beat the default |
 
 Not exported, validation only (`results/finetune.jsonl`): frozen BERT-base vectors with a logistic
-regression, 0.8370; BERT-base with the Jev-style heads, in progress.
+regression, 0.8370; PCA before logistic regression or a perceptron (section 6, item 8); BERT-base
+with the Jev-style heads, in progress.
 
 The chart for the report is `analysis/line_charts.png`: accuracy and inference time for all 23
 recorded models, the baseline included, in iteration order.
@@ -131,6 +132,14 @@ recorded models, the baseline included, in iteration order.
    none: encoder and WordPiece tokenizer written to match Hugging Face, tokenizer identical on
    every headline and encoder outputs within 6e-5; the same code trains and ships.
    (`nlp/transformer.py`, `nlp/verify.py`, `nlp/export.py`)
+
+8. **Does dimensionality reduction help a simple classifier?** No. TF-IDF vectors (296,710
+   features) with logistic regression score 0.8465; reduced first to 64, 128, 256 or 512
+   dimensions (TruncatedSVD) they score 0.7620, 0.7715, 0.7829, 0.7989. Frozen BERT vectors
+   (768) with logistic regression score 0.8365; reduced to 64, 128 or 256 (PCA): 0.7961, 0.8084,
+   0.8268. A perceptron is lower throughout (0.63 to 0.81). Even 512 components keep only 13.7%
+   of the TF-IDF variance: the directions of most variance are not the ones that separate the
+   outlets. (`analysis/pca_classifiers.py`, README, "Principal component analysis")
 
 ## 7. Hyperparameters and why
 

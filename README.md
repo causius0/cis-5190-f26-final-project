@@ -125,6 +125,30 @@ the year, from 0.9335 in January 2026 to 0.9100 in November (0.9041 in December,
 The report's own write-up of all of this, in the template's order, is
 [`report/notes.md`](report/notes.md).
 
+### Principal component analysis before a simple classifier
+
+`analysis/pca_classifiers.py`: TF-IDF vectors of the headlines (296,710 word and bigram features)
+reduced with TruncatedSVD, and the frozen BERT-base vectors (768 dimensions) reduced with PCA,
+each then classified by logistic regression or a perceptron.
+
+| Features | Kept dimensions | Logistic regression | Perceptron |
+|---|---|---|---|
+| TF-IDF | none | 0.8465 | 0.8131 |
+| TF-IDF | 64 | 0.7620 | 0.6272 |
+| TF-IDF | 128 | 0.7715 | 0.6706 |
+| TF-IDF | 256 | 0.7829 | 0.6999 |
+| TF-IDF | 512 | 0.7989 | 0.6949 |
+| BERT frozen | none | 0.8365 | |
+| BERT frozen | 64 | 0.7961 | 0.6772 |
+| BERT frozen | 128 | 0.8084 | 0.7050 |
+| BERT frozen | 256 | 0.8268 | 0.7295 |
+
+Reducing first costs accuracy at every size. Even 512 components keep only 13.7% of the TF-IDF
+variance: in text the variance is spread over a very large number of directions, and the
+directions of most variance are not the ones that tell the outlets apart. The fit takes under a
+second either way, so there is no speed to gain, and the regularization strength made no
+difference (0.0001). The perceptron stays below logistic regression throughout.
+
 `--half` on `nlp/export.py` stores the weights in float16: half the upload size and the same score
 (BERT-base 0.9172 either way, 218 MB instead of 436 MB).
 
