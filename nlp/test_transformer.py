@@ -6,8 +6,8 @@ import unittest
 
 import torch
 
-from nlp.transformer import (BertModel, DecisionClassifier, WordPieceTokenizer, basic_tokenize, pad_batch,
-                             segment_types, vocab_from_b85, vocab_to_b85)
+from nlp.transformer import (BertModel, DecisionClassifier, EnsembleClassifier, WordPieceTokenizer, basic_tokenize,
+                             pad_batch, segment_types, vocab_from_b85, vocab_to_b85)
 
 # A tiny WordPiece vocabulary in the layout of bert-base-uncased.
 VOCAB = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "u", ".", "s", "and", "china", "strike", "historic", "##ly",
@@ -94,6 +94,23 @@ class EncoderTest(unittest.TestCase):
             ids, types = model.encode(kind, texts)
             self.assertEqual(tuple(model(ids, types, kind).shape), (2, len(candidates)))
         self.assertTrue(all(prediction in (0, 1) for prediction in model.predict(texts)))
+
+    def test_an_ensemble_averages_its_members_probabilities(self):
+        torch.manual_seed(0)
+        config = dict(vocab_size=len(VOCAB), hidden_size=16, num_hidden_layers=2, num_attention_heads=2,
+                      intermediate_size=32, max_position_embeddings=64, type_vocab_size=2)
+        tokenizer = WordPieceTokenizer(VOCAB, max_len=64)
+        ensemble = EnsembleClassifier([config, config], tokenizer, decision=[False, True]).eval()
+        plain, decision = ensemble.members  # one BertClassifier, one DecisionClassifier
+        self.assertEqual({key.split(".")[0] for key in ensemble.state_dict()}, {"members"})
+        texts = ["china strike", "china"]
+        with torch.no_grad():
+            expected = (plain(pad_batch([tokenizer.encode(text) for text in texts])).softmax(-1)
+                        + decision(*decision.encode("choice", texts), "choice").softmax(-1)) / 2
+        got = ensemble.probabilities(texts)
+        self.assertTrue(torch.allclose(got, expected, atol=1e-6))
+        self.assertTrue(torch.allclose(got.sum(-1), torch.ones(2)))
+        self.assertEqual(ensemble.predict(texts), got.argmax(-1).tolist())
 
 
 if __name__ == "__main__":

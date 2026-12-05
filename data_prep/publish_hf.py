@@ -43,6 +43,12 @@ def plan() -> list[tuple[Path, str]]:
                       for name in sorted(manifest["inputs"]["scraped"])]
 
 
+def rows(split: str) -> str:
+    """Links kept in a table by the last build (data_prep/REPORT.md has the details)."""
+    kept = json.loads((PROCESSED / "manifest.json").read_text(encoding="utf-8"))["kept"]
+    return f"{sum(count for key, count in kept.items() if key.startswith(split + '/')):,}"
+
+
 def card(repo_id: str) -> str:
     """Dataset card: Hub metadata, then the processing write-up and the counts."""
     readme = (REPO_ROOT / "data_prep/README.md").read_text(encoding="utf-8").split("\n", 1)[1].lstrip()
@@ -77,10 +83,10 @@ for CIS 5190 (Fall 2026) Final Project, track B (News Source Classification).
 | File | Rows | What it holds |
 |---|---|---|
 | `url_train.csv` | 4,800 | the links provided by the course |
-| `original.csv` | 4,800 | the provided links with the derived columns |
-| `train.csv` | | scraped links published 2023-2025 |
-| `validation.csv` | | scraped links published 2026 |
-| `extended.csv` | | scraped links published before 2023 (older URL formats) |
+| `original.csv` | {rows("original")} | the provided links with the derived columns |
+| `train.csv` | {rows("train")} | scraped links published 2023-2025 |
+| `validation.csv` | {rows("val")} | scraped links published 2026 |
+| `extended.csv` | {rows("extended")} | scraped links published before 2023 (older URL formats) |
 | `scraped/` | | the raw scraper output: link, sitemap last-modified date, title |
 | `build_report.md` | | row counts of every processing step |
 

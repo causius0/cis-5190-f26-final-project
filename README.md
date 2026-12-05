@@ -31,6 +31,7 @@ uv pip install --python .venv/bin/python -r requirements-nlp.txt
 .venv/bin/python -m nlp.verify                           # tokenizer and encoder vs Hugging Face
 .venv/bin/python -m nlp.finetune --pretrained bert-base-uncased
 .venv/bin/python -m nlp.export runs/bert-base-uncased    # -> submission/<name>/, then eval_project_b.py
+.venv/bin/python -m nlp.export runs/bert-base-uncased runs/distilbert-base-uncased --name ensemble   # several runs: one Model
 ```
 
 Models train on `load_split("train")` only and are chosen on the 2026 validation table. Training
@@ -69,8 +70,9 @@ the inference time. Its validation score was still rising at the last step, so t
 epochs rather than converged models.
 
 `nlp/validation_predictions.py` stores each model's P(NBC) for every validation link and reports
-what averaging several models would score (the leaderboard allows an ensemble inside one `Model`;
-BERT-base, DistilBERT and ELECTRA-small together score 0.9199). `nlp/error_analysis.py` breaks one
+what averaging several models would score; `nlp/export.py` given several runs then builds exactly
+that as one `Model` (the leaderboard allows an ensemble inside one class): one vocabulary, one
+`model.pt`, the mean of the members' class probabilities. `nlp/error_analysis.py` breaks one
 model's errors down by headline length, month and section.
 
 ## Collecting more training links

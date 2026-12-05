@@ -322,4 +322,39 @@ class DecisionClassifier(nn.Module):
         self.eval()
         ids, types = self.encode("choice", [str(text) for text in batch])
         return self(ids, types, "choice").argmax(dim=-1).tolist()
+
+
+class EnsembleClassifier(nn.Module):
+    """Several classifiers that share one vocabulary, each asked the same
+    headlines: the mean of their class probabilities is the answer. The
+    members are fine-tuned one at a time and put together by nlp/export.py;
+    nothing is trained here."""
+
+    def __init__(self, configs: List[dict], tokenizer: WordPieceTokenizer, decision: Optional[List[bool]] = None):
+        super().__init__()
+        self.tokenizer = tokenizer
+        decision = decision or [False] * len(configs)
+        self.members = nn.ModuleList(
+            (DecisionClassifier if use_decision else BertClassifier)(config, tokenizer)
+            for config, use_decision in zip(configs, decision))
+
+    @torch.no_grad()
+    def probabilities(self, batch) -> torch.Tensor:
+        """[batch, 2] class probabilities, averaged over the members."""
+        texts = [str(text) for text in batch]
+        total = None
+        for member in self.members:
+            if isinstance(member, DecisionClassifier):
+                ids, types = member.encode("choice", texts)
+                logits = member(ids, types, "choice")
+            else:
+                logits = member(pad_batch([self.tokenizer.encode(text) for text in texts]))
+            probabilities = logits.softmax(dim=-1)
+            total = probabilities if total is None else total + probabilities
+        return total / len(self.members)
+
+    @torch.no_grad()
+    def predict(self, batch) -> List[int]:
+        self.eval()
+        return self.probabilities(batch).argmax(dim=-1).tolist()
 # ======================== submission code ends ========================
