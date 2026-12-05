@@ -102,6 +102,13 @@ against 0.755 for the course baseline. The hidden set runs about 3 points above 
 for both models (0.7234 and 0.9172 here), which suggests it is a little easier for both rather than
 measuring something else. Models are still chosen on the validation set.
 
+The ensemble did not carry over: on Dec 5 it scored 0.9441 there at 7.9 ms per link, 0.6 points
+below BERT-base alone, although it is 0.5 points above it on our validation set. ELECTRA-small
+must be weaker on the hidden set's mix of links than on 2026 links, so the validation set does not
+rank every pair of models the way the hidden set does. The leaderboard keeps a team's best
+submission, and the final model is BERT-base: best there, and within noise of the ensemble on
+validation.
+
 `--head decision` trains a Jev-style variant on the same encoder: the headline is read together
 with a yes/no, a multiple-choice and an ordered question, and one head per question type scores
 every candidate without generating text. It is the same encoder with a different head, not a
