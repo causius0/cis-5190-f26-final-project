@@ -5,7 +5,8 @@ setting is one of three kinds: taken from the paper that introduced the model or
 fine-tuning practice, chosen from our own data, or searched on the 2026 validation set (never on
 the leaderboard: see `data_prep/README.md`, "Contamination"). The references are at the end.
 
-Every training run, searches included, is one line of `results/finetune.jsonl`.
+Every training run, searches included, is one line of `results/finetune.jsonl`; the outcome of the
+searches is in the last section.
 
 ## Fine-tuning a pretrained encoder (BERT-base, DistilBERT, ELECTRA-small)
 
@@ -21,7 +22,7 @@ Every training run, searches included, is one line of `results/finetune.jsonl`.
 | Dropout | 0.1 | "The dropout probability was always kept at 0.1." | BERT App. A.3 |
 | Maximum length | 48 tokens | From our data: headlines have a median of 13 WordPiece tokens and a 99th percentile of 22 (`nlp/verify.py`), so 48 never truncates one. | ours |
 | Class weights | Balanced cross-entropy, each outlet weighted by n / (2 n_outlet): 0.80 for Fox and 1.32 for NBC | The training table is 62% Fox, while the provided links are 49/51 and the hidden set is assumed to be about as balanced. A weighted loss is the cost-sensitive counterpart of oversampling, which this study found to be the best method in most cases. | Buda et al. §2.2, §5 |
-| Random seed | 42, repeated with 43 for BERT-base | Fine-tuning results vary with the seed; RoBERTa reports medians over five. With 72,422 validation links the binomial standard error at 0.917 is 0.001, so a second seed shows how much of a difference between two runs is noise. | RoBERTa §5.1; Mosbach et al. §4 |
+| Random seed | 42, repeated with 43 for BERT-base | Fine-tuning results vary with the seed; RoBERTa reports medians over five. With 72,422 validation links the binomial standard error at 0.917 is 0.001, so a second seed shows how much of a difference between two runs is noise: seed 43 scored 0.9139 against 0.9172. | RoBERTa §5.1; Mosbach et al. §4 |
 
 ## Models trained from scratch (no pretrained weights)
 
@@ -33,19 +34,32 @@ Every training run, searches included, is one line of `results/finetune.jsonl`.
 | Small transformer learning rate | 5e-4. Searched on validation: 1e-3, 5e-4, 2e-4, two epochs each; then 10 epochs at the best. | Training from scratch takes rates far above fine-tuning ones. No paper covers this model on this data, so the rate is searched. | ours |
 | Both: tokenizer and vocabulary | BERT's uncased WordPiece tokenizer and vocabulary, nothing pretrained in the weights | Keeps the comparison with the fine-tuned models to one difference, the pretrained weights. | ours |
 
-## What is searched on the validation set
+## What was searched on the validation set, and what came of it
 
-| Model | Varied | Values |
-|---|---|---|
-| BERT-base | learning rate | 3e-5 (default), 2e-5, 5e-5 |
-| BERT-base | weight decay | 0.01 (default), 0, 0.1 |
-| BERT-base | warm-up | 10% (default), 0% |
-| BERT-base | batch size | 64 (default), 32 |
-| BERT-base | seed | 42 (default), 43 |
-| BERT-base, DistilBERT, ELECTRA-small, Jev-style head | epochs | 2 (default), 3 |
-| ELECTRA-small | learning rate | 5e-5 (default), 1e-4, 2e-4, 3e-4 |
-| Text CNN | learning rate | 2e-3, 1e-3, 5e-4 |
-| Small transformer | learning rate | 1e-3, 5e-4, 2e-4 |
+Accuracy on the 72,422 validation links, in the order the values are listed (the default first).
+
+| Model | Varied | Values | Accuracy |
+|---|---|---|---|
+| BERT-base | learning rate | 3e-5, 2e-5, 5e-5 | 0.9172, 0.9152, 0.9150 |
+| BERT-base | weight decay | 0.01, 0, 0.1 | 0.9172, 0.9168, 0.9160 |
+| BERT-base | warm-up | 10%, 0% | 0.9172, 0.9135 |
+| BERT-base | batch size | 64, 32 | 0.9172, 0.9156 |
+| BERT-base | seed | 42, 43 | 0.9172, 0.9139 |
+| BERT-base, DistilBERT, ELECTRA-small, Jev-style head | epochs | 2, 3 | 0.9172 → 0.9150; 0.9131 → 0.9133; 0.9111 → 0.9143; 0.9071 → 0.9097 |
+| ELECTRA-small | learning rate | 5e-5, 1e-4, 2e-4, 3e-4 | 0.9111, 0.9105, 0.9091, 0.9054 |
+| Text CNN | learning rate (3 epochs) | 2e-3, 1e-3, 5e-4 | 0.8711, 0.8717, 0.8674 |
+| Small transformer | learning rate (2 epochs) | 1e-3, 5e-4, 2e-4 | 0.8466, 0.8711, 0.8707 |
+
+The from-scratch models then ran to their full length at the best rate: the text CNN 8 epochs at
+1e-3 (0.8700) and the small transformer 10 epochs at 5e-4 (0.8777).
+
+No setting beat the default. For BERT-base the nine runs lie within 0.9135 to 0.9172, a spread
+about the size of the seed-to-seed difference (0.0033), which matches BERT's remark that large
+datasets are far less sensitive to hyperparameter choice. Removing warm-up cost the most, 0.37
+points, but that is barely more than the change of seed. For ELECTRA-small the higher rates that
+its paper recommends for small models were worse here, on 264k headlines rather than the small
+GLUE tasks. None of the sweep runs improved the ensemble either: BERT-base with the default
+settings plus ELECTRA-small at three epochs stays the best pair (0.9222).
 
 The model kept for the report and the leaderboard is the one with the highest validation accuracy;
 the scores through the official evaluator are in the README's results table.

@@ -84,7 +84,15 @@ Ensembles: `nlp/validation_predictions.py --ensemble` scored 13 combinations of 
 on the validation set before anything was exported. BERT-base plus ELECTRA-small is the best at
 0.9222 and the smallest (245 MB in float16); adding DistilBERT, a second BERT or the Jev-style
 model lowers it slightly (0.9183 to 0.9218), because models trained the same way share most of
-their mistakes.
+their mistakes. The runs of the hyperparameter check below were tried as members later and did
+not help either: up to eight BERT-base runs together score 0.9187 without ELECTRA-small.
+
+Hyperparameters: the defaults were checked on the validation set overnight (Dec 4–5): BERT-base
+at learning rates 2e-5 and 5e-5, weight decay 0 and 0.1, no warm-up, batch size 32 and a second
+seed; ELECTRA-small at 1e-4 to 3e-4. Nothing beat the defaults: the BERT-base runs lie within
+0.9135 to 0.9172, about the size of the seed-to-seed difference, and the higher ELECTRA-small
+rates were worse. The values, the results and the source behind each default are in
+[`nlp/HYPERPARAMETERS.md`](nlp/HYPERPARAMETERS.md).
 
 `--half` on `nlp.export.py` stores the weights in float16: half the upload size and the same score
 (BERT-base 0.9172 either way, 218 MB instead of 436 MB).
