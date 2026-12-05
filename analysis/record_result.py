@@ -41,8 +41,8 @@ def main() -> None:
     ap.add_argument("--replace", action="store_true", help="score again under a name that is already there, in place")
     args = ap.parse_args()
 
-    lines = args.results.read_text().splitlines() if args.results.is_file() else []
-    known = [json.loads(line)["name"] for line in lines if line.strip()]
+    known = ([json.loads(line)["name"] for line in args.results.read_text().splitlines() if line.strip()]
+             if args.results.is_file() else [])
     if args.name in known and not args.replace:
         raise SystemExit(f"{args.name!r} is already in {args.results.name}; use --replace to score it again.")
 
@@ -59,8 +59,9 @@ def main() -> None:
 
     record = {"name": args.name, "family": args.family, "model": args.model, "weights": args.weights,
               **numbers, "val_csv": Path(args.csv).name, "when": datetime.now().isoformat(timespec="seconds")}
-    # A model scored again (--replace) keeps its place; new ones go to the end.
-    lines = [line for line in lines if line.strip()]
+    # A model scored again (--replace) keeps its place; new ones go to the end. The file is read
+    # here, not earlier: another model may have been recorded while the evaluator ran.
+    lines = [line for line in args.results.read_text().splitlines() if line.strip()] if args.results.is_file() else []
     index = next((i for i, line in enumerate(lines) if json.loads(line)["name"] == args.name), None)
     if index is None:
         lines.append(json.dumps(record))

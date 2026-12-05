@@ -52,13 +52,31 @@ in [`nlp/HYPERPARAMETERS.md`](nlp/HYPERPARAMETERS.md).
 per link is measured on the local CPU with nothing else running; the leaderboard allows 52 ms per
 link (7 minutes for 8,000 links).
 
-| Model | Parameters | Accuracy | Fox recall | NBC recall | ms per link | Training time |
-|---|---|---|---|---|---|---|
-| Course baseline | — | 0.7234 | — | — | 0.008 | — |
-| BERT-base | 109M | 0.9172 | 0.927 | 0.904 | 2.9 | 60 min |
-| DistilBERT | 66M | 0.9131 | 0.925 | 0.897 | 1.5 | 30 min |
-| ELECTRA-small | 14M | 0.9111 | 0.919 | 0.901 | 0.55 | 9 min |
-| ELECTRA-small, Jev-style heads | 14M | 0.9071 | 0.916 | 0.895 | 0.83 | 17 min |
+| Model | Parameters | Epochs | Accuracy | Fox recall | NBC recall | ms per link | Training time |
+|---|---|---|---|---|---|---|---|
+| Course baseline | — | — | 0.7234 | — | — | 0.008 | — |
+| BERT-base | 109M | 2 | 0.9172 | 0.927 | 0.904 | 2.9 | 60 min |
+| BERT-base | 109M | 3 | 0.9150 | 0.916 | 0.914 | 2.9 | 112 min |
+| DistilBERT | 66M | 2 | 0.9131 | 0.925 | 0.897 | 1.5 | 30 min |
+| DistilBERT | 66M | 3 | 0.9133 | 0.917 | 0.908 | 1.5 | 53 min |
+| ELECTRA-small | 14M | 2 | 0.9111 | 0.919 | 0.901 | 0.55 | 9 min |
+| ELECTRA-small | 14M | 3 | 0.9143 | 0.910 | 0.920 | 0.55 | 15 min |
+| ELECTRA-small, Jev-style heads | 14M | 2 | 0.9071 | 0.916 | 0.895 | 0.83 | 17 min |
+| ELECTRA-small, Jev-style heads | 14M | 3 | 0.9097 | 0.929 | 0.884 | 0.83 | 27 min |
+| Ensemble: BERT-base (2 epochs) + ELECTRA-small (3 epochs) | 123M | — | 0.9222 | 0.925 | 0.918 | 3.5 | 75 min |
+| Text CNN, from scratch | 4.1M | 8 | 0.8700 | 0.906 | 0.824 | 0.56 | 4 min |
+
+Three epochs against two: in every three-epoch run the best checkpoint came at step 8,000 or
+10,000 of 12,408 and validation fell afterwards, so these models start to overfit at about two
+epochs. BERT-base lost 0.2 points, ELECTRA-small gained 0.3, and the other two moved less than
+that. The binomial standard error on 72,422 links is 0.001, so differences of a few thousandths
+can still be run-to-run noise.
+
+Ensembles: `nlp/validation_predictions.py --ensemble` scored 13 combinations of the trained models
+on the validation set before anything was exported. BERT-base plus ELECTRA-small is the best at
+0.9222 and the smallest (245 MB in float16); adding DistilBERT, a second BERT or the Jev-style
+model lowers it slightly (0.9183 to 0.9218), because models trained the same way share most of
+their mistakes.
 
 `--half` on `nlp.export.py` stores the weights in float16: half the upload size and the same score
 (BERT-base 0.9172 either way, 218 MB instead of 436 MB).
@@ -72,9 +90,9 @@ measuring something else. Models are still chosen on the validation set.
 with a yes/no, a multiple-choice and an ordered question, and one head per question type scores
 every candidate without generating text. It is the same encoder with a different head, not a
 different model family. After two epochs it scored 0.9071 against 0.9111 for the plain head on the
-same ELECTRA-small encoder, and its longer input (question plus headline) costs about 1.5 times
-the inference time. Its validation score was still rising at the last step, so this compares equal
-epochs rather than converged models.
+same ELECTRA-small encoder, and 0.9097 against 0.9143 after three; its longer input (question
+plus headline) costs about 1.5 times the inference time. On this task the typed heads do not
+beat a single linear layer.
 
 `--from-scratch` trains without pretrained weights, which the assignment does not require:
 embeddings included, everything is learned from the training table, with the same tokenizer and
