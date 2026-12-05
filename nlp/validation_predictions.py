@@ -20,7 +20,7 @@ import numpy as np
 import torch
 
 from .finetune import DecisionHead, PlainHead
-from .transformer import BertClassifier, DecisionClassifier, WordPieceTokenizer, pad_batch
+from .transformer import BertClassifier, CnnClassifier, DecisionClassifier, WordPieceTokenizer, pad_batch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = REPO_ROOT / "results/val_probs"
@@ -33,7 +33,8 @@ def load_run(run_dir: Path, device: str):
     vocab = (run_dir / "vocab.txt").read_text(encoding="utf-8").split("\n")
     tokenizer = WordPieceTokenizer(vocab, max_len=run["max_len"])
     decision = run["record"].get("head") == "decision"
-    model = (DecisionClassifier if decision else BertClassifier)(run["model"], tokenizer)
+    kind = {"decision": DecisionClassifier, "cnn": CnnClassifier}.get(run["record"].get("head"), BertClassifier)
+    model = kind(run["model"], tokenizer)
     model.load_state_dict(torch.load(run_dir / "model.pt", map_location="cpu", weights_only=True))
     model.to(device).eval()
     return (DecisionHead if decision else PlainHead)(model), run["record"]

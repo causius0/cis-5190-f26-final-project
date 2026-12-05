@@ -6,8 +6,8 @@ import unittest
 
 import torch
 
-from nlp.transformer import (BertModel, DecisionClassifier, EnsembleClassifier, WordPieceTokenizer, basic_tokenize,
-                             pad_batch, segment_types, vocab_from_b85, vocab_to_b85)
+from nlp.transformer import (BertModel, CnnClassifier, DecisionClassifier, EnsembleClassifier, WordPieceTokenizer,
+                             basic_tokenize, pad_batch, segment_types, vocab_from_b85, vocab_to_b85)
 
 # A tiny WordPiece vocabulary in the layout of bert-base-uncased.
 VOCAB = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "u", ".", "s", "and", "china", "strike", "historic", "##ly",
@@ -111,6 +111,18 @@ class EncoderTest(unittest.TestCase):
         self.assertTrue(torch.allclose(got, expected, atol=1e-6))
         self.assertTrue(torch.allclose(got.sum(-1), torch.ones(2)))
         self.assertEqual(ensemble.predict(texts), got.argmax(-1).tolist())
+
+    def test_the_cnn_ignores_padding_and_copes_with_a_very_short_headline(self):
+        torch.manual_seed(0)
+        config = dict(vocab_size=len(VOCAB), embedding_size=16, filter_sizes=[2, 3, 4, 5], num_filters=8)
+        model = CnnClassifier(config, self.tok).eval()
+        texts = ["china strike", "china", ""]  # "", as encoded, is shorter than the widest filter
+        with torch.no_grad():
+            batched = model(pad_batch([self.tok.encode(text) for text in texts]))
+            alone = torch.cat([model(pad_batch([self.tok.encode(text)])) for text in texts])
+        self.assertEqual(tuple(batched.shape), (3, 2))
+        self.assertTrue(torch.allclose(batched, alone, atol=1e-6))
+        self.assertEqual(model.predict(texts), batched.argmax(dim=-1).tolist())
 
 
 if __name__ == "__main__":

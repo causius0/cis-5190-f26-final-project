@@ -58,7 +58,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-# Class 0 is FoxNews, 1 is NBC. The encoder settings come from the checkpoints' configs.
+# Class 0 is FoxNews, 1 is NBC. The encoder settings come from the run's config.json.
 {settings}
 MAX_LEN = {max_len}
 
@@ -118,8 +118,13 @@ def model_py_source(runs: list[dict]) -> str:
     decision = [run["record"].get("head") == "decision" for run in runs]
     if len(runs) == 1:
         record = runs[0]["record"]
-        title = f"{record['pretrained']} fine-tuned to tell Fox News and NBC News headlines apart."
-        base = "DecisionClassifier" if decision[0] else "BertClassifier"
+        head = record.get("head")
+        base = {"decision": "DecisionClassifier", "cnn": "CnnClassifier"}.get(head, "BertClassifier")
+        if record.get("from_scratch"):
+            title = (f"{'A text CNN' if head == 'cnn' else 'A small transformer encoder'} trained from scratch, with no "
+                     "pretrained weights, to tell Fox News and NBC News headlines apart.")
+        else:
+            title = f"{record['pretrained']} fine-tuned to tell Fox News and NBC News headlines apart."
         settings, init = f"CONFIG = {configs[0]}", "CONFIG, TOKENIZER"
         encoders, the_trained = "encoder", "the model"
     else:

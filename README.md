@@ -17,11 +17,11 @@ X_train, y_train = texts_and_labels(load_split("train"))  # 0 = FoxNews, 1 = NBC
 X_val, y_val = texts_and_labels(load_split("val"))
 ```
 
-## NLP track: pretrained transformers (`nlp/`)
+## NLP track: transformers and a text CNN (`nlp/`)
 
 The leaderboard backend has no `transformers` package, so `nlp/transformer.py` carries a
-BERT-family encoder and the WordPiece tokenizer in plain PyTorch. `nlp/export.py` copies that
-code verbatim into the submitted `model.py`, with the vocabulary embedded, so the code that
+BERT-family encoder, a text CNN and the WordPiece tokenizer in plain PyTorch. `nlp/export.py` copies
+that code verbatim into the submitted `model.py`, with the vocabulary embedded, so the code that
 trains the model is the code that runs on the leaderboard. `nlp/verify.py` checks the tokenizer
 and the encoder against Hugging Face on every headline of the training and validation tables.
 
@@ -30,6 +30,7 @@ uv venv --python 3.12 .venv                              # torch 2.9.1 is the ba
 uv pip install --python .venv/bin/python -r requirements-nlp.txt
 .venv/bin/python -m nlp.verify                           # tokenizer and encoder vs Hugging Face
 .venv/bin/python -m nlp.finetune --pretrained bert-base-uncased
+.venv/bin/python -m nlp.finetune --from-scratch --head cnn --epochs 8     # no pretrained weights
 .venv/bin/python -m nlp.export runs/bert-base-uncased    # -> submission/<name>/, then eval_project_b.py
 .venv/bin/python -m nlp.export runs/bert-base-uncased runs/distilbert-base-uncased --name ensemble   # several runs: one Model
 ```
@@ -68,6 +69,14 @@ different model family. After two epochs it scored 0.9071 against 0.9111 for the
 same ELECTRA-small encoder, and its longer input (question plus headline) costs about 1.5 times
 the inference time. Its validation score was still rising at the last step, so this compares equal
 epochs rather than converged models.
+
+`--from-scratch` trains without pretrained weights, which the assignment does not require:
+embeddings included, everything is learned from the training table, with the same tokenizer and
+vocabulary as the fine-tuned models and nothing downloaded. `--head cnn` is then a text CNN (filters
+two to five tokens wide over learned embeddings, Kim 2014) and `--head cls` a small transformer
+encoder (4 layers, 256 wide). Both show what pretraining buys on this task; the CNN also adds an
+architecture that is not a transformer. Their learning rate is chosen on the validation set among
+three values before the full run.
 
 `nlp/validation_predictions.py` stores each model's P(NBC) for every validation link and reports
 what averaging several models would score; `nlp/export.py` given several runs then builds exactly

@@ -324,6 +324,44 @@ class DecisionClassifier(nn.Module):
         return self(ids, types, "choice").argmax(dim=-1).tolist()
 
 
+class CnnClassifier(nn.Module):
+    """A text CNN (Kim, 2014) over learned token embeddings: convolution filters
+    two to five tokens wide, max-pooled over the headline, then one linear
+    layer. Nothing in it is pretrained; ``predict`` is what the leaderboard
+    backend calls, with a batch of headline strings."""
+
+    def __init__(self, config: dict, tokenizer: WordPieceTokenizer, num_classes: int = 2, dropout: Optional[float] = None):
+        super().__init__()
+        self.tokenizer = tokenizer
+        self.sizes = config.get("filter_sizes", [2, 3, 4, 5])
+        width, filters = config.get("embedding_size", 128), config.get("num_filters", 128)
+        self.embeddings = nn.Embedding(config["vocab_size"], width, padding_idx=PAD_ID)
+        self.convolutions = nn.ModuleList(nn.Conv1d(width, filters, size, padding=size - 1) for size in self.sizes)
+        self.dropout = nn.Dropout(config.get("dropout", 0.5) if dropout is None else dropout)
+        self.classifier = nn.Linear(filters * len(self.sizes), num_classes)
+
+    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+        shortest = max(self.sizes)
+        if input_ids.shape[1] < shortest:  # a headline of a word or two still needs a full window
+            input_ids = F.pad(input_ids, (0, shortest - input_ids.shape[1]), value=PAD_ID)
+        length = input_ids.shape[1]
+        embedded = self.embeddings(input_ids).transpose(1, 2)  # [batch, width, tokens]
+        # 1 on real tokens, 0 on padding; a padded position scores -1e9 and never wins the max.
+        keep = (input_ids != PAD_ID).unsqueeze(1).to(embedded.dtype)
+        pooled = []
+        for size, convolution in zip(self.sizes, self.convolutions):
+            # With padding size - 1, output position p is the window that ends at token p.
+            features = F.relu(convolution(embedded))[:, :, size - 1:size - 1 + length]
+            pooled.append((features * keep + (keep - 1.0) * 1e9).max(dim=2).values)
+        return self.classifier(self.dropout(torch.cat(pooled, dim=1)))
+
+    @torch.no_grad()
+    def predict(self, batch) -> List[int]:
+        self.eval()
+        encoded = [self.tokenizer.encode(str(text)) for text in batch]
+        return self(pad_batch(encoded)).argmax(dim=-1).tolist()
+
+
 class EnsembleClassifier(nn.Module):
     """Several classifiers that share one vocabulary, each asked the same
     headlines: the mean of their class probabilities is the answer. The

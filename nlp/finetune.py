@@ -1,20 +1,30 @@
-"""Fine-tune a pretrained encoder on the shared training table; score it on the 2026 validation table.
+"""Train a classifier on the shared training table; score it on the 2026 validation table.
 
 Trains only on `load_split("train")`, the provided links plus the scraped
 2023-2025 links. The 2026 links in `load_split("val")` are never trained on;
 they are what the checkpoint is chosen on (data_prep/README.md,
 "Contamination"). The weights with the best validation accuracy are kept.
 
-Two head designs on the same encoder:
+Three classifiers, each fine-tuned from a pretrained encoder by default:
   --head cls        one linear layer on the [CLS] state (BertClassifier)
   --head decision   Jev-style typed decision heads (DecisionClassifier): the
                     headline is read together with a yes/no, a multiple-choice
                     and an ordered question; each training batch asks one of
                     them, and the multiple-choice head is what is scored
+  --head cnn        a text CNN over learned token embeddings (CnnClassifier)
+
+    --from-scratch drops the pretrained weights: everything, embeddings
+                    included, is learned from the training table. With it,
+                    --head cls is a small transformer encoder (4 layers, 256
+                    wide) and --head cnn the text CNN. The vocabulary is read
+                    from --vocab-from (a finished run folder), so nothing is
+                    downloaded. Such a model needs a higher learning rate and
+                    more epochs than a pretrained one; see SCRATCH below.
 
     .venv/bin/python -m nlp.finetune --pretrained distilbert-base-uncased
     .venv/bin/python -m nlp.finetune --pretrained bert-base-uncased --epochs 2
     .venv/bin/python -m nlp.finetune --pretrained google/electra-small-discriminator --head decision
+    .venv/bin/python -m nlp.finetune --from-scratch --head cnn --epochs 8
     .venv/bin/python -m nlp.export runs/bert-base-uncased     # -> submission/<name>/
 
 Runs on the Mac GPU (MPS) when there is one. Settings and results go to
@@ -37,10 +47,18 @@ import torch
 import torch.nn.functional as F
 
 from .load_pretrained import fetch, load_encoder
-from .transformer import BertClassifier, DecisionClassifier, WordPieceTokenizer, pad_batch, segment_types
+from .transformer import (BertClassifier, CnnClassifier, DecisionClassifier, WordPieceTokenizer, pad_batch,
+                          segment_types)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FOX, NBC = 0, 1
+# Encoders for --from-scratch; the vocabulary size is added per run. The
+# transformer follows BERT's layout in miniature; the CNN is Kim (2014).
+SCRATCH = {
+    "transformer-small": dict(hidden_size=256, num_hidden_layers=4, num_attention_heads=4, intermediate_size=1024,
+                              max_position_embeddings=64, type_vocab_size=2),
+    "cnn": dict(embedding_size=128, filter_sizes=[2, 3, 4, 5], num_filters=128, dropout=0.5),
+}
 
 
 def t(msg: str) -> None:
@@ -50,10 +68,16 @@ def t(msg: str) -> None:
 
 def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--pretrained", required=True,
-                    help="Hugging Face repo, e.g. bert-base-uncased, distilbert-base-uncased, google/electra-small-discriminator")
-    ap.add_argument("--head", default="cls", choices=["cls", "decision"], help="see the module docstring")
-    ap.add_argument("--name", default=None, help="run name (default: the repo id's last element, plus -decision for that head)")
+    ap.add_argument("--pretrained", default=None,
+                    help="Hugging Face repo, e.g. bert-base-uncased, distilbert-base-uncased, google/electra-small-discriminator; "
+                         "not needed with --from-scratch")
+    ap.add_argument("--head", default="cls", choices=["cls", "decision", "cnn"], help="see the module docstring")
+    ap.add_argument("--from-scratch", action="store_true",
+                    help="random initial weights: everything, embeddings included, is learned from the training table")
+    ap.add_argument("--vocab-from", type=Path, default=REPO_ROOT / "runs/bert-base-uncased",
+                    help="with --from-scratch: a run folder whose vocab.txt is used as the vocabulary")
+    ap.add_argument("--name", default=None,
+                    help="run name (default: the repo id's last element, or transformer-small-scratch / cnn-scratch; plus the head when it is not cls)")
     ap.add_argument("--epochs", type=int, default=2)
     ap.add_argument("--batch-size", type=int, default=64)
     ap.add_argument("--lr", type=float, default=None, help="default: 3e-5 for encoders of 100M+ parameters, else 5e-5")
@@ -75,7 +99,7 @@ def shown(path: Path) -> Path:
 
 
 class PlainHead:
-    """BertClassifier as the training loop sees it: one question, the class itself."""
+    """BertClassifier or CnnClassifier as the training loop sees it: one question, the class itself."""
     kinds = ("class",)
     scored_as = "class"
 
@@ -159,28 +183,40 @@ def main() -> None:
     from data_prep import load_split, texts_and_labels
 
     args = parse_args()
-    suffix = "" if args.head == "cls" else f"-{args.head}"
-    args.name = args.name or args.pretrained.rstrip("/").split("/")[-1] + suffix
+    if args.from_scratch and args.head == "decision":
+        raise SystemExit("--from-scratch goes with --head cls (a small transformer) or --head cnn.")
+    if not args.from_scratch and not args.pretrained:
+        raise SystemExit("--pretrained is needed unless --from-scratch is given.")
+    base = ("cnn" if args.head == "cnn" else "transformer-small") + "-scratch" if args.from_scratch else \
+        args.pretrained.rstrip("/").split("/")[-1]
+    args.name = args.name or base + ("" if args.head == "cls" else f"-{args.head}")
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     device = args.device
     if device == "auto":
         device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 
-    config, vocab, state_dict = fetch(args.pretrained)
+    if args.from_scratch:
+        vocab = (args.vocab_from / "vocab.txt").read_text(encoding="utf-8").split("\n")
+        config = {**SCRATCH["cnn" if args.head == "cnn" else "transformer-small"], "vocab_size": len(vocab)}
+        source = "from scratch"
+    else:
+        config, vocab, state_dict = fetch(args.pretrained)
+        source = args.pretrained
     tokenizer = WordPieceTokenizer(vocab, max_len=args.max_len)
-    model = BertClassifier(config, tokenizer) if args.head == "cls" else DecisionClassifier(config, tokenizer)
-    load_encoder(model.bert, state_dict, args.pretrained)
+    model = {"cls": BertClassifier, "decision": DecisionClassifier, "cnn": CnnClassifier}[args.head](config, tokenizer)
+    if not args.from_scratch:
+        load_encoder(model.bert, state_dict, args.pretrained)
     parameters = sum(p.numel() for p in model.parameters())
-    if args.lr is None:
-        args.lr = 3e-5 if parameters >= 100e6 else 5e-5
+    if args.lr is None:  # from scratch wants a rate two orders of magnitude higher than fine-tuning
+        args.lr = (1e-3 if args.head == "cnn" else 5e-4) if args.from_scratch else (3e-5 if parameters >= 100e6 else 5e-5)
     model.to(device)
-    head = PlainHead(model) if args.head == "cls" else DecisionHead(model)
+    head = PlainHead(model) if args.head in ("cls", "cnn") else DecisionHead(model)
 
     train_rows, val_rows = load_split("train"), load_split("val")
     X_train, y_train = texts_and_labels(train_rows)
     X_val, y_val = texts_and_labels(val_rows)
-    t(f"{args.pretrained} + {args.head} head: {parameters / 1e6:.1f}M parameters | {len(X_train)} training headlines | "
+    t(f"{source} + {args.head} head: {parameters / 1e6:.1f}M parameters | {len(X_train)} training headlines | "
       f"{len(X_val)} validation headlines | {device}")
     encoded = head.encode(X_train)
     encoded_val = head.encode(X_val)[head.scored_as]
@@ -255,7 +291,8 @@ def main() -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     torch.save(best["weights"], run_dir / "model.pt")
     seconds = round(time.time() - started)
-    record = {"name": args.name, "family": "transformer", "head": args.head, "pretrained": args.pretrained,
+    record = {"name": args.name, "family": "neural" if args.head == "cnn" else "transformer", "head": args.head,
+              "pretrained": args.pretrained or "none (from scratch)", "from_scratch": args.from_scratch,
               "parameters": parameters, "device": device, "train_rows": len(X_train), "val_rows": len(X_val),
               "epochs": args.epochs, "steps": step, "batch_size": args.batch_size, "lr": args.lr, "max_len": args.max_len,
               "seconds": seconds, "best_step": best["step"], **best["result"],
