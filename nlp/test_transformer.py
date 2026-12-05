@@ -114,12 +114,13 @@ class EncoderTest(unittest.TestCase):
 
     def test_the_cnn_ignores_padding_and_copes_with_a_very_short_headline(self):
         torch.manual_seed(0)
+        tok = WordPieceTokenizer(VOCAB, max_len=12)
         config = dict(vocab_size=len(VOCAB), embedding_size=16, filter_sizes=[2, 3, 4, 5], num_filters=8)
-        model = CnnClassifier(config, self.tok).eval()
+        model = CnnClassifier(config, tok).eval()
         texts = ["china strike", "china", ""]  # "", as encoded, is shorter than the widest filter
         with torch.no_grad():
-            batched = model(pad_batch([self.tok.encode(text) for text in texts]))
-            alone = torch.cat([model(pad_batch([self.tok.encode(text)])) for text in texts])
+            batched = model(pad_batch([tok.encode(text) for text in texts]))
+            alone = torch.cat([model(pad_batch([tok.encode(text)])) for text in texts])
         self.assertEqual(tuple(batched.shape), (3, 2))
         self.assertTrue(torch.allclose(batched, alone, atol=1e-6))
         self.assertEqual(model.predict(texts), batched.argmax(dim=-1).tolist())
