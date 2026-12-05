@@ -3,6 +3,7 @@
 Every agent or teammate who makes changes to this repo appends a one-liner here:
 `MM/DD Name HH:MM am/pm — last thing they did`. Newest entry first.
 
+- 12/05 Andrea 12:45 pm — report/notes.md: everything the report needs in the template's order (data, cleaning, split, iterations, evaluation, exploratory components, contributions, assets), each number checked against its file; error analysis of BERT-base written into the README (it had only been in chat)
 - 12/05 Andrea 12:25 pm — nlp/frozen_embeddings.py: pretrained BERT-base vectors left frozen with a logistic regression on top score 0.8370 on validation, 8 points below fine-tuning the same encoder; BERT-base with the Jev-style heads training (done about 1:40 pm)
 - 12/05 Andrea 8:50 am — submitted the BERT-base + ELECTRA-small ensemble (float16, 245 MB) to the leaderboard: 0.9441 on url_val16k at 7.9 ms per link, below BERT-base alone (0.9502) although it is 0.9222 against 0.9172 on validation; no failed submissions; the team's entry stays the BERT-base one (best per alias)
 - 12/05 Andrea 7:05 am — all ten sweep runs scored through the official evaluator (results/models.jsonl, 23 models); every model re-timed on the idle machine (BERT-base 2.9 ms per link, the BERT-base + ELECTRA-small ensemble 3.3 ms); chart redrawn

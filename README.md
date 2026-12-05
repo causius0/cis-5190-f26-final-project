@@ -101,7 +101,31 @@ converting the text to embeddings by itself does not help: fine-tuning the same 
 8 points on top, and even the from-scratch text CNN (0.8700) does better than a linear read-out
 of frozen BERT.
 
-`--half` on `nlp.export.py` stores the weights in float16: half the upload size and the same score
+### Where BERT-base's errors are
+
+`nlp/error_analysis.py` on the validation set. The section is not an input; the model sees only
+the headline words, and learns a section's vocabulary from them.
+
+| Links | Accuracy | Share that is Fox |
+|---|---|---|
+| at most 6 words (7,108) | 0.8741 | 18% |
+| 7 to 10 words (32,411) | 0.8689 | 40% |
+| 11 or more words (32,903) | 0.9742 | 83% |
+| `politics` (12,748) | 0.9063 | 72% |
+| `world` (4,782) | 0.8584 | 37% |
+| `tech` (1,238) | 0.8021 | 58% |
+| Fox `deals` (498) | 0.5120 | 100% |
+| sections only one outlet has, e.g. `media` 0.9634, `entertainment` 0.9658, `us` 0.9295 | 0.93 to 0.97 | one outlet |
+
+Length is a signal in itself: Fox headlines run long and NBC short, so the long ones are nearly
+solved and the middle, where the outlets overlap, is the hardest. Accuracy slides gently through
+the year, from 0.9335 in January 2026 to 0.9100 in November (0.9041 in December, 991 links). Fox's
+`deals` pages read like NBC's shopping content, which is why half of them are called NBC.
+
+The report's own write-up of all of this, in the template's order, is
+[`report/notes.md`](report/notes.md).
+
+`--half` on `nlp/export.py` stores the weights in float16: half the upload size and the same score
 (BERT-base 0.9172 either way, 218 MB instead of 436 MB).
 
 On the leaderboard (Dec 4) the float16 BERT-base scored 0.9502 on `url_val16k` at 6.2 ms per link,

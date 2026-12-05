@@ -1,0 +1,170 @@
+# Notes for the report
+
+Everything the report needs, in the order of the template (data, models, evaluation, exploratory
+component, contributions), each item with where it comes from. Numbers are on the 72,422 scraped
+2026 validation links unless marked otherwise. The README has the fuller write-up of each part.
+
+## 1. Data collection
+
+- **Provided:** `url_train.csv`, 4,800 links (2,372 Fox, 2,428 NBC).
+- **Scraped:** the public XML sitemaps that each site lists in its `robots.txt`; one request
+  returns up to 5,000 links with their last-modified date, and no article page is downloaded.
+  Requests are checked against `robots.txt`, spaced at least 2 s apart and cached. Result:
+  1,559,347 Fox links and 458,161 NBC links from 2014 on. (`scraping/scrape_links.py`,
+  `README.md`, "Collecting more training links")
+- **Why these two sources:** the task is to classify the link, and the test links are reduced to
+  their headline words, so links alone are training data; headlines are never fetched.
+- **On the Hub:** the dataset with a card describing all of it:
+  `causius0/cis5190-fox-nbc-headlines` (private for now; 810 MB).
+
+## 2. Cleaning and preprocessing
+
+- **Label:** from the host (`foxnews.com` = FoxNews, `nbcnews.com` = NBC).
+- **Headline:** exactly the leaderboard's rule: last path segment, file extension removed,
+  percent-decoded, split on `-` and `_`, words containing a digit dropped. Our version was checked
+  against the official code on 2,016,945 headlines: 0 mismatches. The check caught a bug in the
+  submitted `src/preprocess.py`, which cut headlines at a dot ("u.s. and china strike ..." became
+  "u.s"); fixed. (`data_prep/links.py`, `data_prep/build.py --parity-sample 0`)
+- **Removed:** scraped copies of provided links (4,015 training, 25 validation, 310 extended),
+  links from sitemaps that list no articles (563 NBC hub pages), headlines that also occur in the
+  validation set (1,328 training, 354 extended), and empty headlines from old URL formats
+  (16,729, extended only). Every other row is kept. (`data_prep/REPORT.md`)
+- **Headline length:** Fox mean 10.7 words, NBC 7.6 in the provided links; as WordPiece tokens the
+  median is 13 and the 99th percentile 22, so a maximum length of 48 never truncates.
+  (`nlp/verify.py`)
+
+## 3. Splitting, and the no-contamination rule
+
+| Table | Rows | Fox | NBC | Years |
+|---|---|---|---|---|
+| provided (`original.csv`) | 4,800 | 2,372 | 2,428 | 2023–2026 |
+| training (`train.csv`) | 259,949 | 162,039 | 97,910 | 2023–2025 |
+| validation (`validation.csv`) | 72,422 | 41,480 | 30,942 | 2026 |
+| extended (`extended.csv`) | 1,661,813 | 1,353,621 | 308,192 | 2014–2022 |
+
+- Models train on the provided links plus `train.csv`: 264,642 headlines, 62% Fox. Provided and
+  scraped links never share a file. (`data_prep/README.md`)
+- **Why split by year:** the hidden set is collected later than the training data, so a model
+  should be judged on links newer than it trained on.
+- **Pre-2023 links do not help** (TF-IDF plus logistic regression, as a probe): planned training
+  rows alone 0.847 on validation; old links alone 0.536; old links added one to one 0.761. They
+  are kept apart as the extended set. (`analysis/extended_set_check.py`)
+- **No contamination:** never train on 2026 links; choose models on the validation set, not on
+  leaderboard scores. Adding 90% of the 2026 links to training would raise the probe from 0.847 to
+  0.878, which is why the rule matters. The starter `src/model.pt` had been trained on 2026 links
+  (0.950 on links it had seen, 0.798 on unseen ones) and is excluded. (`data_prep/README.md`,
+  "Contamination")
+
+## 4. Model design iterations
+
+In order, with validation accuracy; all through the official evaluator (`results/models.jsonl`):
+
+| # | Model | Accuracy | ms per link | Parameters | Note |
+|---|---|---|---|---|---|
+| 1 | Course baseline | 0.7234 | 0.008 | | |
+| 2 | BERT-base, 2 epochs | 0.9172 | 2.9 | 109M | fine-tuned, plain head |
+| 3 | ELECTRA-small, 2 epochs | 0.9111 | 0.55 | 14M | |
+| 4 | DistilBERT, 2 epochs | 0.9131 | 1.5 | 66M | |
+| 5 | ELECTRA-small, Jev-style heads, 2 epochs | 0.9071 | 0.83 | 14M | three typed questions |
+| 6 | Ensemble of 2, 3 and 4 | 0.9199 | 4.7 | | mean of class probabilities |
+| 7–10 | The four models at 3 epochs | 0.9143 / 0.9150 / 0.9133 / 0.9097 | | | best checkpoint always before the end |
+| 11 | Ensemble: BERT-base + ELECTRA-small (3 epochs) | 0.9222 | 3.3 | 123M | best on validation |
+| 12 | Text CNN, from scratch | 0.8700 | 0.56 | 4.1M | no pretrained weights |
+| 13 | Small transformer, from scratch | 0.8777 | 0.20 | 11.0M | no pretrained weights |
+| 14–23 | Hyperparameter check (ELECTRA-small at three higher rates; BERT-base at two other rates, two weight decays, no warm-up, batch 32, second seed) | 0.9053 to 0.9169 | | | none beat the default |
+
+Not exported, validation only (`results/finetune.jsonl`): frozen BERT-base vectors with a logistic
+regression, 0.8370; BERT-base with the Jev-style heads, in progress.
+
+The chart for the report is `analysis/line_charts.png`: accuracy and inference time for all 23
+recorded models, the baseline included, in iteration order.
+
+## 5. Evaluation protocol and results
+
+- **Protocol:** train on the training table only; validate every 2,000 steps and keep the
+  checkpoint with the best validation accuracy; report accuracy and Fox and NBC recall on the 2026
+  validation links through the official `eval_project_b.py`, i.e. the leaderboard's own path from
+  hidden CSV to `prepare_data` to `Model.predict`.
+- **Inference time:** measured on the local CPU with nothing else running; the leaderboard allows
+  52 ms per link (7 minutes for 8,000).
+- **Leaderboard** (`url_val16k`, 8,000 hidden links; best per team):
+
+| Submission | Date | Accuracy | ms per link there |
+|---|---|---|---|
+| Earlier model (provided links only) | Oct 30 | 0.735 | 0.03 |
+| BERT-base, float16 | Dec 4 | 0.9502 | 6.2 |
+| Ensemble: BERT-base + ELECTRA-small | Dec 5 | 0.9441 | 7.9 |
+
+  Baseline 0.755; the team's entry is the BERT-base one, 10th of 44; the top entry is 0.9988.
+- **Reading the leaderboard against validation:** the hidden set is about 3 points above our
+  validation set for the course baseline (0.755 against 0.7234) and for BERT-base (0.9502 against
+  0.9172). The ensemble goes the other way: 0.5 points above BERT-base on validation, 0.6 below
+  it on the hidden set. So ELECTRA-small is weaker on the hidden set's mix of links, and the
+  validation set does not rank every pair of models as the hidden set does.
+- **Final model:** BERT-base, `submission/bert-base-uncased-half/` (`model.py`, `preprocess.py`,
+  `model.pt`, 218 MB in float16, the same score as float32).
+
+## 6. Exploratory components (any of these can carry the section)
+
+1. **What pretraining buys.** Same tokenizer and vocabulary, no pretrained weights: text CNN
+   0.8700, small transformer 0.8777, frozen BERT vectors with a linear classifier 0.8370,
+   fine-tuned BERT-base 0.9172. Fine-tuning is worth 8 points over the frozen vectors of the same
+   encoder. (`nlp/finetune.py --from-scratch`, `nlp/frozen_embeddings.py`)
+2. **A Jev-style decision head.** The headline is read together with a yes/no, a multiple-choice
+   and an ordered question; one head per question type scores the candidates, nothing is generated.
+   On ELECTRA-small it stays behind the plain head: 0.9071 against 0.9111 after two epochs, 0.9097
+   against 0.9143 after three. It costs 1.5 times the inference time because the input is longer.
+   (`--head decision`, `nlp/transformer.py`, `DecisionClassifier`)
+3. **Hyperparameters with their sources.** Each default is tied to the paper it comes from (BERT,
+   RoBERTa, ELECTRA, the fine-tuning stability study, AdamW, Kim 2014, a class-imbalance study),
+   and each was varied on validation: nothing beat the default. The BERT-base runs lie within
+   0.9135 to 0.9172, about the size of the seed-to-seed difference. (`nlp/HYPERPARAMETERS.md`)
+4. **Ensembles.** Mean of class probabilities inside one `Model`, as the leaderboard allows. Thirteen
+   combinations were compared before exporting: BERT-base plus ELECTRA-small is best on validation
+   (0.9222) and smallest (245 MB); more members lower it, because models trained alike share their
+   mistakes. (`nlp/validation_predictions.py --ensemble`, `nlp/export.py` with several runs)
+5. **Error analysis** of BERT-base by headline length, month and section, and the drift through
+   2026. (`nlp/error_analysis.py`, README, "Where BERT-base's errors are")
+6. **Does older data help:** pre-2023 links lower accuracy (section 3).
+   (`analysis/extended_set_check.py`)
+7. **Plain PyTorch in place of the `transformers` package**, since the leaderboard backend has
+   none: encoder and WordPiece tokenizer written to match Hugging Face, tokenizer identical on
+   every headline and encoder outputs within 6e-5; the same code trains and ships.
+   (`nlp/transformer.py`, `nlp/verify.py`, `nlp/export.py`)
+
+## 7. Hyperparameters and why
+
+`nlp/HYPERPARAMETERS.md`: a table per setting (learning rate, optimizer, weight decay, schedule,
+gradient clipping, batch size, epochs, dropout, maximum length, class weights, seed; and the
+from-scratch models) with the value, the reason and the arXiv source with section, plus the list
+of references. The results of every search are at its end.
+
+## 8. Per-member contributions
+
+From the git history; each member should write their own paragraph.
+
+- **Andrea Causio:** the shared dataset (`data_prep/`), the split and the no-contamination rule,
+  the whole `nlp/` track (transformers, text CNN, Jev-style head, ensembles, from-scratch and
+  frozen-embedding comparisons), the analysis scripts, the chart, the Hugging Face dataset, the
+  leaderboard submissions, and `nlp/HYPERPARAMETERS.md`.
+- **Nelson Gou:** the robots.txt-aware sitemap scraper (`scraping/scrape_links.py`, merged Nov 5)
+  and the earlier merged dataset (`scraping/merge_dataset.py`); the neural-network track.
+- **Siri Challa:** the cleaned text variant of the baseline preprocessing (`clean_data`, merged
+  Dec 4); the logistic-regression track.
+
+## 9. Assets for the Dec 8 submission
+
+- **Model:** `submission/bert-base-uncased-half/` (passes `eval_project_b.py` at 0.9172).
+- **Chart:** `analysis/line_charts.png`.
+- **Dataset:** `causius0/cis5190-fox-nbc-headlines` on the Hub; must be readable by the graders
+  when the report links to it.
+- **Code:** this repository; `requirements-nlp.txt` for the NLP track, torch 2.9.1 as on the
+  backend.
+- **Every number:** `results/finetune.jsonl` (each training run), `results/models.jsonl` (each
+  model through the official evaluator), `progress.md` (what happened when).
+
+## 10. Still open
+
+- The BERT-base Jev-style run (three epochs) and its ensemble check.
+- Report text and the video, in which every member presents.
+- Nelson's and Siri's results and paragraphs.
