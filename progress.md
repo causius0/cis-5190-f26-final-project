@@ -3,6 +3,7 @@
 Every agent or teammate who makes changes to this repo appends a one-liner here:
 `MM/DD Name HH:MM am/pm — last thing they did`. Newest entry first.
 
+- 12/05 Andrea 7:05 am — all ten sweep runs scored through the official evaluator (results/models.jsonl, 23 models); every model re-timed on the idle machine (BERT-base 2.9 ms per link, the BERT-base + ELECTRA-small ensemble 3.3 ms); chart redrawn
 - 12/05 Andrea 6:20 am — overnight hyperparameter check done, nothing beat the defaults: BERT-base 0.9135 to 0.9172 over learning rate, weight decay, warm-up, batch size and a second seed (seed 43: 0.9139); ELECTRA-small worse at 1e-4 to 3e-4 (0.9054 to 0.9105); the ensemble stays BERT-base + ELECTRA-small (0.9222); results and sources in nlp/HYPERPARAMETERS.md
 - 12/04 Andrea 11:15 pm — small transformer from scratch 0.8777 on validation (lr 5e-4 chosen among 1e-3, 5e-4, 2e-4; 10 epochs, 18 min); from-scratch models do not help the ensemble (0.9196 to 0.9201 against 0.9222); overnight sweep started 11:10 pm
 - 12/04 Andrea 10:45 pm — three-epoch runs done (BERT-base 0.9150, DistilBERT 0.9133, ELECTRA-small 0.9143, Jev-style 0.9097: every best checkpoint at step 8,000 or 10,000 of 12,408); ensemble of BERT-base + ELECTRA-small 0.9222 on validation, 245 MB in float16 (13 combinations compared); text CNN from scratch 0.8700; chart redrawn with numbered points and a model list; fixed a race in analysis/record_result.py that had lost the ELECTRA-small 3-epoch record (re-recorded and put back at its place)
