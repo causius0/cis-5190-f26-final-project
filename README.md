@@ -38,7 +38,8 @@ uv pip install --python .venv/bin/python -r requirements-nlp.txt
 Models train on `load_split("train")` only and are chosen on the 2026 validation table. Training
 details go to `results/finetune.jsonl`; the score of each exported model on the leaderboard's own
 path goes to `results/models.jsonl` (`analysis/record_result.py`), which is what
-`analysis/line_charts.py` draws.
+`analysis/line_charts.py` draws. Where each hyperparameter comes from, with the arXiv sources, is
+in [`nlp/HYPERPARAMETERS.md`](nlp/HYPERPARAMETERS.md).
 
 ### Results on the 2026 validation links
 
