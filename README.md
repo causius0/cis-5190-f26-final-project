@@ -11,6 +11,11 @@ never share a file. The steps, the reasons and the columns are in
 [`data_prep/README.md`](data_prep/README.md); the row counts of the latest build are in
 [`data_prep/REPORT.md`](data_prep/REPORT.md).
 
+The dataset is on the Hugging Face Hub, with a card that carries the write-up:
+[causius0/cis5190-fox-nbc-headlines](https://huggingface.co/datasets/causius0/cis5190-fox-nbc-headlines).
+It holds the provided links, the three processed tables, the raw scraper output and the build
+report (810 MB). `data_prep/publish_hf.py` uploads it again after a rebuild.
+
 ```python
 from data_prep import load_split, texts_and_labels
 X_train, y_train = texts_and_labels(load_split("train"))  # 0 = FoxNews, 1 = NBC
