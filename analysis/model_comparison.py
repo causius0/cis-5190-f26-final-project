@@ -56,6 +56,8 @@ GROUPS = {  # kind of model, in legend order
 # The models Nelson trained; the records of the official evaluator carry no author.
 NELSON = {"MLP (from scratch)", "MLP + bigrams (from scratch)", "BiLSTM (from scratch)", "BiGRU (from scratch)",
           "MLP, BERT embeddings", "BiGRU, BERT embeddings"}
+# Chart labels for the models whose record name reads like a BERT: they hold only BERT's word-vector table.
+LABELS = {"MLP, BERT embeddings": "MLP on BERT's word vectors", "BiGRU, BERT embeddings": "BiGRU on BERT's word vectors"}
 # Members of each exported ensemble, for the per-outlet recall from the saved probabilities.
 MEMBERS = {"Ensemble (2-epoch members)": ["bert-base-uncased", "electra-small-discriminator", "distilbert-base-uncased"],
            "Ensemble: BERT-base + ELECTRA-small": ["bert-base-uncased", "electra-small-3ep"]}
@@ -238,7 +240,7 @@ def draw(rows: list[dict], path: Path) -> None:
                   va="center", fontsize=7.2)
         if row.get("ms"):
             right.scatter(row["ms"], y, s=26, color=color, zorder=3)
-    left.set_yticks(positions, [row["name"] for row in rows], fontsize=7.8)
+    left.set_yticks(positions, [LABELS.get(row["name"], row["name"]) for row in rows], fontsize=7.8)
     low, high = min(r["accuracy"] for r in rows), max(r["accuracy"] for r in rows)
     left.set_xlim(AXIS_START - 0.002, high + 0.035)
     left.set_ylim(-0.7, len(rows) - 0.3)
