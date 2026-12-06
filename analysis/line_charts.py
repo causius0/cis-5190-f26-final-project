@@ -70,7 +70,9 @@ def main() -> None:
     header = f"{'no':>2}  {'model, in order recorded':<48} {'accuracy':<7}  ms per link"
     fig.text(0.03, 0.015, header + "\n" + "\n".join(lines), family="monospace", fontsize=8.5, va="bottom")
 
-    fig.suptitle(f"CIS 5190 Project B: {len(records)} model iterations, scored on {int(records[0]['num_examples']):,} "
+    # Models scored on a rebuild of the validation table have a slightly different count (see the README).
+    sizes = " or ".join(f"{size:,}" for size in sorted({int(r["num_examples"]) for r in records}, reverse=True))
+    fig.suptitle(f"CIS 5190 Project B: {len(records)} model iterations, scored on {sizes} "
                  "unseen 2026 links. The number on each point names the model in the list below.")
     fig.subplots_adjust(left=0.06, right=0.99, top=0.90, bottom=0.47)
     fig.savefig(OUT_PNG, dpi=150)

@@ -33,6 +33,14 @@ searches is in the last section.
 | Small transformer | 4 layers, 256 wide, 4 heads, the same 30,522-token vocabulary as the BERT models, Post-LN as in BERT | About a tenth of BERT-base's parameters, so it trains in under an hour here. Post-LN transformers are "less robust" to train than Pre-LN ones and rely on warm-up; with four layers and the same 10% warm-up that is manageable. | Liu et al. §1, §5.2 |
 | Small transformer learning rate | 5e-4. Searched on validation: 1e-3, 5e-4, 2e-4, two epochs each; then 10 epochs at the best. | Training from scratch takes rates far above fine-tuning ones. No paper covers this model on this data, so the rate is searched. | ours |
 | Both: tokenizer and vocabulary | BERT's uncased WordPiece tokenizer and vocabulary, nothing pretrained in the weights | Keeps the comparison with the fine-tuned models to one difference, the pretrained weights. | ours |
+| MLP shape | Token embeddings of 128 averaged over the headline's word pieces ([CLS], [SEP] and padding left out), one hidden layer of 256 with ReLU, dropout 0.3 before each linear layer | A deep averaging network: an average of word embeddings followed by fully connected layers, which keeps only which words occur. That is the point of the comparison: the same data with no word order. | Iyyer et al. |
+| MLP bigrams (`--bigram-buckets`) | 131,072 hashed rows for pairs of neighbouring tokens, averaged in with the words | fastText adds local order to a bag of words with hashed n-gram features instead of a vocabulary of pairs. | Joulin et al. |
+| MLP learning rate | 4e-3 (with bigrams 2e-3). Searched on validation: 2e-3, 1e-3, 5e-4, then 4e-3 because 2e-3 was best; three epochs each; then 8 epochs at the best. | No source covers this model on this data. | ours |
+| BiLSTM / BiGRU shape | Token embeddings of 128, one bidirectional layer of 128 per direction, the two final states concatenated, dropout 0.5 before the output layer; padded batches are packed so padding never enters the recurrence | One layer suffices for headlines of about ten words; the widths match the text CNN's, so the two have about the same number of parameters (4.2M and 4.1M). | Hochreiter and Schmidhuber (LSTM); Cho et al. (GRU) |
+| BiLSTM / BiGRU learning rate | BiLSTM 4e-3, BiGRU 2e-3. Searched as the MLP's. | No source covers these models on this data. | ours |
+| BiLSTM / BiGRU device | Trained on the CPU | On this Mac a recurrent layer runs about five times faster on the CPU than on the Mac GPU (40 against 8 steps per second at batch 64). | measured |
+| BERT word-piece embeddings (`--init-embeddings`) | BERT-base's input embedding table (30,522 × 768) copied into the MLP or BiGRU, then trained with the rest; every other weight starts at random | Pretrained word vectors as the starting point, kept trainable, as in Kim's "non-static" CNN. BERT's table has exactly our vocabulary, so every token has a vector. | Kim; Devlin et al. |
+| Learning rate with BERT's embeddings | MLP 4e-3 (searched 2e-3, 1e-3, 5e-4, 4e-3); BiGRU 5e-4 (searched 2e-3, 1e-3, 5e-4, 2.5e-4) | Searched like the rest; the pretrained table made the BiGRU prefer a lower rate, the MLP a higher one. | ours |
 
 ## What was searched on the validation set, and what came of it
 
@@ -49,9 +57,21 @@ Accuracy on the 72,422 validation links, in the order the values are listed (the
 | ELECTRA-small | learning rate | 5e-5, 1e-4, 2e-4, 3e-4 | 0.9111, 0.9105, 0.9091, 0.9054 |
 | Text CNN | learning rate (3 epochs) | 2e-3, 1e-3, 5e-4 | 0.8711, 0.8717, 0.8674 |
 | Small transformer | learning rate (2 epochs) | 1e-3, 5e-4, 2e-4 | 0.8466, 0.8711, 0.8707 |
+| MLP | learning rate (3 epochs) | 2e-3, 1e-3, 5e-4, 4e-3 | 0.8446, 0.8403, 0.8333, 0.8454 |
+| MLP + bigrams | learning rate (3 epochs) | 2e-3, 1e-3, 5e-4, 4e-3 | 0.8427, 0.8405, 0.8332, 0.8393 |
+| BiLSTM | learning rate (3 epochs) | 2e-3, 1e-3, 5e-4, 4e-3 | 0.8875, 0.8857, 0.8814, 0.8878 |
+| BiGRU | learning rate (3 epochs) | 2e-3, 1e-3, 5e-4, 4e-3 | 0.8886, 0.8854, 0.8821, 0.8857 |
+| MLP, BERT embeddings | learning rate (3 epochs) | 2e-3, 1e-3, 5e-4, 4e-3 | 0.8361, 0.8310, 0.8311, 0.8491 |
+| BiGRU, BERT embeddings | learning rate (3 epochs) | 2e-3, 1e-3, 5e-4, 2.5e-4 | 0.8898, 0.8910, 0.8921, 0.8912 |
+| MLP from scratch, 768 wide (control for the BERT table's width) | learning rate (3 epochs) | 2e-3 | 0.8507 |
 
 The from-scratch models then ran to their full length at the best rate: the text CNN 8 epochs at
-1e-3 (0.8700) and the small transformer 10 epochs at 5e-4 (0.8777).
+1e-3 (0.8700) and the small transformer 10 epochs at 5e-4 (0.8777). The MLP and recurrent models ran
+8 epochs each: MLP 0.8456, MLP + bigrams 0.8440, BiLSTM 0.8864, BiGRU 0.8853, MLP with BERT's
+embeddings 0.8465, BiGRU with BERT's embeddings 0.8910; every one peaked at about two epochs. These
+were scored on the validation table rebuilt on Dec 5 (72,391 links; README, "MLP and recurrent
+networks"). For the MLP with BERT's embeddings the best rate was again the highest tried, so a
+higher one might still do better; at the same rate it stays below the 768-wide control.
 
 No setting beat the default. For BERT-base the nine runs lie within 0.9135 to 0.9172, a spread
 about the size of the seed-to-seed difference (0.0033), which matches BERT's remark that large
@@ -88,3 +108,11 @@ the scores through the official evaluator are in the README's results table.
   neural networks.* [arXiv:1710.05381](https://arxiv.org/abs/1710.05381)
 - Liu, Liu, Gao, Chen, Han. *Understanding the Difficulty of Training Transformers.*
   [arXiv:2004.08249](https://arxiv.org/abs/2004.08249)
+- Iyyer, Manjunatha, Boyd-Graber, Daumé III. *Deep Unordered Composition Rivals Syntactic Methods for
+  Text Classification.* ACL 2015. [aclanthology.org/P15-1162](https://aclanthology.org/P15-1162/)
+- Joulin, Grave, Bojanowski, Mikolov. *Bag of Tricks for Efficient Text Classification.*
+  [arXiv:1607.01759](https://arxiv.org/abs/1607.01759)
+- Hochreiter, Schmidhuber. *Long Short-Term Memory.* Neural Computation 9(8), 1997.
+- Cho, van Merriënboer, Gulcehre, Bahdanau, Bougares, Schwenk, Bengio. *Learning Phrase
+  Representations using RNN Encoder-Decoder for Statistical Machine Translation.*
+  [arXiv:1406.1078](https://arxiv.org/abs/1406.1078)

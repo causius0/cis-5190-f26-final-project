@@ -119,10 +119,16 @@ def model_py_source(runs: list[dict]) -> str:
     if len(runs) == 1:
         record = runs[0]["record"]
         head = record.get("head")
-        base = {"decision": "DecisionClassifier", "cnn": "CnnClassifier"}.get(head, "BertClassifier")
+        base = {"decision": "DecisionClassifier", "cnn": "CnnClassifier", "mlp": "MlpClassifier",
+                "rnn": "RnnClassifier"}.get(head, "BertClassifier")
         if record.get("from_scratch"):
-            title = (f"{'A text CNN' if head == 'cnn' else 'A small transformer encoder'} trained from scratch, with no "
-                     "pretrained weights, to tell Fox News and NBC News headlines apart.")
+            what = {"cnn": "A text CNN",
+                    "mlp": "A plain feed-forward network (MLP) over a bag of tokens"
+                           + (" and hashed token pairs" if configs[0].get("bigram_buckets") else ""),
+                    "rnn": f"A bidirectional {configs[0].get('cell', 'lstm').upper()}"}.get(head, "A small transformer encoder")
+            how = (f"trained with its token embeddings started from {record['init_embeddings']}'s and everything else from "
+                   "random weights" if record.get("init_embeddings") else "trained from scratch, with no pretrained weights")
+            title = f"{what}, {how}, to tell Fox News and NBC News headlines apart."
         else:
             title = f"{record['pretrained']} fine-tuned to tell Fox News and NBC News headlines apart."
         settings, init = f"CONFIG = {configs[0]}", "CONFIG, TOKENIZER"

@@ -6,8 +6,8 @@ import unittest
 
 import torch
 
-from nlp.transformer import (BertModel, CnnClassifier, DecisionClassifier, EnsembleClassifier, WordPieceTokenizer,
-                             basic_tokenize, pad_batch, segment_types, vocab_from_b85, vocab_to_b85)
+from nlp.transformer import (BertModel, CnnClassifier, DecisionClassifier, EnsembleClassifier, MlpClassifier,
+                             RnnClassifier, WordPieceTokenizer, basic_tokenize, pad_batch, segment_types, vocab_from_b85, vocab_to_b85)
 
 # A tiny WordPiece vocabulary in the layout of bert-base-uncased.
 VOCAB = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "u", ".", "s", "and", "china", "strike", "historic", "##ly",
@@ -125,6 +125,53 @@ class EncoderTest(unittest.TestCase):
         self.assertTrue(torch.allclose(batched, alone, atol=1e-6))
         self.assertEqual(model.predict(texts), batched.argmax(dim=-1).tolist())
 
+
+    def batched_and_alone(self, model, tok, texts):
+        with torch.no_grad():
+            batched = model(pad_batch([tok.encode(text) for text in texts]))
+            alone = torch.cat([model(pad_batch([tok.encode(text)])) for text in texts])
+        return batched, alone
+
+    def test_the_mlp_ignores_padding_and_copes_with_an_empty_headline(self):
+        torch.manual_seed(0)
+        tok = WordPieceTokenizer(VOCAB, max_len=12)
+        for buckets in (0, 7):  # words only, then words and hashed pairs
+            model = MlpClassifier(dict(vocab_size=len(VOCAB), embedding_size=16, hidden_sizes=[8, 8],
+                                       bigram_buckets=buckets), tok).eval()
+            texts = ["china strike historicly", "china", ""]
+            batched, alone = self.batched_and_alone(model, tok, texts)
+            self.assertEqual(tuple(batched.shape), (3, 2))
+            self.assertTrue(torch.allclose(batched, alone, atol=1e-6))
+            self.assertEqual(model.predict(texts), batched.argmax(dim=-1).tolist())
+
+    def test_the_mlp_bag_of_words_ignores_word_order_unless_it_has_bigrams(self):
+        torch.manual_seed(0)
+        tok = WordPieceTokenizer(VOCAB, max_len=12)
+        words = MlpClassifier(dict(vocab_size=len(VOCAB), embedding_size=16), tok).eval()
+        pairs = MlpClassifier(dict(vocab_size=len(VOCAB), embedding_size=16, bigram_buckets=101), tok).eval()
+        a, b = pad_batch([tok.encode("china strike")]), pad_batch([tok.encode("strike china")])
+        with torch.no_grad():
+            self.assertTrue(torch.allclose(words(a), words(b), atol=1e-6))
+            self.assertFalse(torch.allclose(pairs(a), pairs(b), atol=1e-6))
+
+    def test_the_rnn_ignores_padding_for_both_cells(self):
+        torch.manual_seed(0)
+        tok = WordPieceTokenizer(VOCAB, max_len=12)
+        for cell in ("lstm", "gru"):
+            model = RnnClassifier(dict(vocab_size=len(VOCAB), embedding_size=16, hidden_size=8, cell=cell), tok).eval()
+            texts = ["china strike historicly and china", "china", ""]
+            batched, alone = self.batched_and_alone(model, tok, texts)
+            self.assertEqual(tuple(batched.shape), (3, 2))
+            self.assertTrue(torch.allclose(batched, alone, atol=1e-5))
+            self.assertEqual(model.predict(texts), batched.argmax(dim=-1).tolist())
+
+    def test_the_rnn_reads_word_order(self):
+        torch.manual_seed(0)
+        tok = WordPieceTokenizer(VOCAB, max_len=12)
+        model = RnnClassifier(dict(vocab_size=len(VOCAB), embedding_size=16, hidden_size=8), tok).eval()
+        with torch.no_grad():
+            self.assertFalse(torch.allclose(model(pad_batch([tok.encode("china strike")])),
+                                            model(pad_batch([tok.encode("strike china")])), atol=1e-6))
 
 if __name__ == "__main__":
     unittest.main()

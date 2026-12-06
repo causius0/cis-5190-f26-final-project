@@ -66,6 +66,12 @@ link (7 minutes for 8,000 links).
 | Ensemble: BERT-base (2 epochs) + ELECTRA-small (3 epochs) | 123M | — | 0.9222 | 0.925 | 0.918 | 3.3 | 75 min |
 | Text CNN, from scratch | 4.1M | 8 | 0.8700 | 0.906 | 0.824 | 0.56 | 4 min |
 | Small transformer, from scratch | 11.0M | 10 | 0.8777 | 0.882 | 0.871 | 0.20 | 18 min |
+| MLP (bag of tokens), from scratch | 3.9M | 8 | 0.8456 | 0.941 | 0.718 | 0.054 | 10 min |
+| MLP + hashed bigrams, from scratch | 20.7M | 8 | 0.8440 | 0.936 | 0.721 | 0.056 | 32 min |
+| BiLSTM, from scratch | 4.2M | 8 | 0.8864 | 0.900 | 0.869 | 0.14 | 25 min |
+| BiGRU, from scratch | 4.1M | 8 | 0.8853 | 0.898 | 0.868 | 0.12 | 19 min |
+| MLP, BERT-base word-piece embeddings | 23.6M | 8 | 0.8465 | 0.903 | 0.770 | 0.056 | 34 min |
+| BiGRU, BERT-base word-piece embeddings | 24.1M | 8 | 0.8910 | 0.910 | 0.865 | 0.13 | 46 min |
 
 From scratch, with the same tokenizer and vocabulary but no pretrained weights: the text CNN
 reaches 0.8700 and the small transformer 0.8777, both trained in under 20 minutes. That is 14 to
@@ -100,6 +106,61 @@ Frozen embeddings: with the encoder left exactly as pretrained, each headline re
 converting the text to embeddings by itself does not help: fine-tuning the same encoder is worth
 8 points on top, and even the from-scratch text CNN (0.8700) does better than a linear read-out
 of frozen BERT.
+
+### MLP and recurrent networks (`--head mlp`, `--head rnn`)
+
+Two more architectures trained without pretrained weights, with the same tokenizer, vocabulary, training table and
+protocol as the text CNN: a plain feed-forward network (MLP) and a bidirectional recurrent network. Together with the
+CNN and the small transformer they form a ladder of how much of the word order a model reads:
+
+| Model | What it reads | Validation accuracy |
+|---|---|---|
+| MLP | which word pieces occur (embeddings averaged, then one hidden layer of 256) | 0.8456 |
+| MLP + hashed bigrams | the same plus pairs of neighbouring tokens (fastText's trick) | 0.8440 |
+| Text CNN | windows of two to five tokens | 0.8700 |
+| Small transformer | every token attending to every other | 0.8777 |
+| BiLSTM / BiGRU | the whole headline in order, both ways (one layer, 128 per direction) | 0.8864 / 0.8853 |
+| BiGRU, BERT-base word-piece embeddings | the same, its token vectors started from BERT's | 0.8910 |
+| BERT-base, fine-tuned | the whole pretrained network | 0.9172 |
+
+- **Word order is worth about 4 points.** The recurrent models beat the bag-of-words MLP by 4.1 points, and they are
+  the best of the from-scratch models, ahead of the CNN and the small transformer. The gain is largest where the
+  outlets overlap: on headlines of at most 6 words the BiGRU is 7.4 points ahead of the MLP (0.8485 against
+  0.7742), on 7 to 10 words 6.0 (0.8256 against 0.7661), on 11 or more only 1.3 (0.9521 against 0.9393).
+- **The MLP leans on Fox.** Its NBC recall is 0.718 against 0.941 for Fox. Averaging throws away the length of the
+  headline, one of the strongest signals (Fox runs long), and what is left is mostly shared vocabulary.
+- **Hashed bigrams do not help the MLP** (0.8440 against 0.8456): two-token phrases are not enough of the order, and
+  the 131,072-row pair table mostly adds parameters.
+- **LSTM or GRU makes no difference** (0.8864 and 0.8853, within the 0.0012 standard error).
+- **Pretrained word vectors help the recurrent network a little and the MLP not at all.**
+  `--init-embeddings bert-base-uncased` copies BERT-base's input embedding table (30,522 × 768, our vocabulary
+  exactly) into the model before training; everything else starts at random. The BiGRU gains 0.6 points (0.8910
+  against 0.8853). The MLP does not: at the same width and learning rate a from-scratch 768-wide MLP scores 0.8507
+  and the BERT-initialized one 0.8361 (2e-3, three epochs); the wider table, not BERT's vectors, is what helps it.
+  A likely reason: BERT's input vectors are made to be read in context by BERT's layers, and averaged without that
+  context they are a worse start than random ones. Of the 3.1 points between the best from-scratch model (BiLSTM,
+  0.8864) and fine-tuned BERT-base, BERT's word vectors account for about 0.6; the rest comes from its pretrained
+  layers.
+- Every run peaked at about two epochs (step 8,000 of 33,000) and declined after, like the transformers; the
+  BiGRU with BERT's vectors overfits fastest (0.8910 at two epochs, 0.8655 at eight). All six take 0.05 to 0.15 ms
+  per link, less than the CNN's 0.56 ms and far below the 52 ms the leaderboard allows.
+
+Learning rates were chosen on validation among 2e-3, 1e-3 and 5e-4 at three epochs, extended by one step where the
+best was at the edge (4e-3 for the MLPs and the recurrent models, 2.5e-4 for the BiGRU with BERT's vectors), then
+each model ran eight epochs at its best rate; the values and results are in
+[`nlp/HYPERPARAMETERS.md`](nlp/HYPERPARAMETERS.md). [`notebooks/neural_networks.ipynb`](notebooks/neural_networks.ipynb)
+walks through the two models, the search and these comparisons with the repo's own code, and runs on Colab too.
+
+These six were trained and scored on the 2026 validation table rebuilt from the scraper's output on Dec 5 (the
+provided links plus 2023–2025 links from the Oct 28 scrape and 2026 links scraped again up to Dec 4): 72,391
+validation links against 72,422 in the Dec 4 build, and 266,003 training headlines against 264,642. On it the
+course baseline scores 0.7234, exactly as on the Dec 4 build, so the numbers compare.
+
+```bash
+.venv/bin/python -m nlp.finetune --head mlp --epochs 8 --lr 4e-3                      # -> runs/mlp-scratch
+.venv/bin/python -m nlp.finetune --head rnn --cell gru --device cpu --epochs 8 --lr 2e-3   # LSTMs and GRUs train faster on the CPU than on the Mac GPU
+.venv/bin/python -m nlp.finetune --head rnn --cell gru --device cpu --init-embeddings bert-base-uncased --epochs 8 --lr 5e-4
+```
 
 ### Where BERT-base's errors are
 
