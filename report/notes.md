@@ -135,7 +135,7 @@ never truncates. (`nlp/verify.py`)
 
 | Table | Rows | Fox | NBC | Years |
 |---|---|---|---|---|
-| provided (`original.csv`) | 4,800 | 2,372 | 2,428 | 2023–2026 |
+| provided (`original.csv`) | 4,800 | 2,372 | 2,428 | mostly 2025 (see below) |
 | training (`train.csv`) | 259,949 | 162,039 | 97,910 | 2023–2025 |
 | validation (`validation.csv`) | 72,422 | 41,480 | 30,942 | 2026 |
 | extended (`extended.csv`) | 1,661,813 | 1,353,621 | 308,192 | 2014–2022 |
@@ -147,11 +147,20 @@ never truncates. (`nlp/verify.py`)
 - **Pre-2023 links do not help** (TF-IDF plus logistic regression, as a probe): planned training
   rows alone 0.847 on validation; old links alone 0.536; old links added one to one 0.761. They
   are kept apart as the extended set. (`analysis/extended_set_check.py`)
+- **The validation set is 2026 only.** All 72,422 rows come from the scrape and carry a 2026 date:
+  for NBC the month in the sitemap's file name, otherwise the sitemap's last-modified date, which
+  for a recent link is close to publication. The dates run from Jan 1 to Dec 4, 2026, the scrape's
+  last day. No provided link is in it. It holds everything the kept sitemaps list, so NBC video pages are
+  31% of its NBC rows; the model sees only the headline words of each link.
+- **The provided links have no date of their own.** 4,382 of the 4,800 can be dated through our
+  scrape: 2,614 from 2025, 836 from 2023, 579 from 2024, 322 from before 2023 and 31 from 2026.
 - **No contamination:** never train on 2026 links; choose models on the validation set, not on
   leaderboard scores. Adding 90% of the 2026 links to training would raise the probe from 0.847 to
   0.878, which is why the rule matters. The starter `src/model.pt` had been trained on 2026 links
-  (0.950 on links it had seen, 0.798 on unseen ones) and is excluded. (`data_prep/README.md`,
-  "Contamination")
+  (0.950 on links it had seen, 0.798 on unseen ones) and is excluded. Checked on Dec 6: no headline
+  of the 264,642 training rows occurs in the validation table. The 25 provided links that the build
+  dates to 2026 are flagged and left out of training; six more whose last-modified date is in 2026
+  remain in it. (`data_prep/README.md`, "Contamination")
 
 ## 4. Model design iterations
 
