@@ -15,6 +15,10 @@ from sklearn.metrics import (
     classification_report,
     ConfusionMatrixDisplay
 )
+from sklearn.pipeline import Pipeline
+from sklearn.model_selection import GridSearchCV, StratifiedKFold
+
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -89,7 +93,7 @@ print("Validation matrix:", X_val_tfidf.shape)
 #train 
 
 model = LogisticRegression(
-    C=1.0,
+    C=10,
     penalty="l2",
     solver="liblinear",
     max_iter=1000,
@@ -136,27 +140,69 @@ plt.show()
 #experiment 1 - common words per outlet 
 
 feature_names = vectorizer.get_feature_names_out()
+
 coefficients = model.coef_[0]
 
 coef_df = pd.DataFrame({
+
     "feature": feature_names,
+
     "coefficient": coefficients
+
 })
 
-coef_df = coef_df.sort_values("coefficient")
+custom_stop_words = set(ENGLISH_STOP_WORDS).union({
 
-top_fox = coef_df.head(15)
-top_nbc = coef_df.tail(15)
+    "doesn", "didn", "isn", "wasn", "wouldn",
 
-print("\nTop Fox News features:")
-print(top_fox)
+    "couldn", "shouldn", "hasn", "haven",
 
-print("\nTop NBC News features:")
-print(top_nbc)
+    "hes", "shes", "heres", "thats", "whats",
+
+    "im", "ive", "youre", "theyre", "dont",
+
+    "cant", "wont", "ve", "ll", "re",
+
+    "sa", "se", "ch", "following"
+
+})
+
+def meaningful_feature(feature):
+
+    words = feature.split()
+
+    # Exclude features containing stop words
+
+    if any(word in custom_stop_words for word in words):
+
+        return False
+
+    # Exclude short tokens and likely tokenization artifacts
+
+    if any(len(word) < 3 for word in words):
+
+        return False
+
+    return True
+
+filtered_coef_df = coef_df[
+
+    coef_df["feature"].apply(meaningful_feature)
+
+].copy()
+
+filtered_coef_df = filtered_coef_df.sort_values("coefficient")
+
+top_fox = filtered_coef_df.head(15)
+
+top_nbc = filtered_coef_df.tail(15)
 
 top_features = pd.concat([
+
     top_fox,
+
     top_nbc
+
 ])
 
 colors = [
@@ -175,7 +221,7 @@ plt.barh(
 plt.axvline(0, color="black")
 
 plt.xlabel("Logistic Regression Coefficient")
-plt.title("Most Predictive Features of News Source")
+plt.title("Most Predictive Content Word Features of News Source")
 
 plt.tight_layout()
 
@@ -362,5 +408,13 @@ plt.ylabel("Accuracy")
 plt.title("Effect of Logistic Regression Regularization")
 plt.legend()
 plt.tight_layout()
+
+plt.savefig(
+    REPO_ROOT / "analysis" / "logistic_c_tuning.png",
+    dpi=150
+)
+
 plt.show()
+
+
 
