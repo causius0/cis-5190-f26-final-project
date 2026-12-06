@@ -63,9 +63,9 @@ In order, with validation accuracy; all through the official evaluator (`results
 |---|---|---|---|---|---|
 | 1 | Course baseline | 0.7234 | 0.008 | | |
 | 2 | BERT-base, 2 epochs | 0.9172 | 2.9 | 109M | fine-tuned, plain head |
-| 3 | ELECTRA-small, 2 epochs | 0.9111 | 0.55 | 14M | |
+| 3 | ELECTRA-small, 2 epochs | 0.9111 | 0.55 | 13.5M | |
 | 4 | DistilBERT, 2 epochs | 0.9131 | 1.5 | 66M | |
-| 5 | ELECTRA-small, Jev-style heads, 2 epochs | 0.9071 | 0.83 | 14M | three typed questions |
+| 5 | ELECTRA-small, Jev-style heads, 2 epochs | 0.9071 | 0.83 | 13.5M | three typed questions |
 | 6 | Ensemble of 2, 3 and 4 | 0.9199 | 4.7 | | mean of class probabilities |
 | 7–10 | The four models at 3 epochs | 0.9143 / 0.9150 / 0.9133 / 0.9097 | | | best checkpoint always before the end |
 | 11 | Ensemble: BERT-base + ELECTRA-small (3 epochs) | 0.9222 | 3.3 | 123M | best on validation |

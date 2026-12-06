@@ -59,10 +59,10 @@ link (7 minutes for 8,000 links).
 | BERT-base | 109M | 3 | 0.9150 | 0.916 | 0.914 | 2.9 | 112 min |
 | DistilBERT | 66M | 2 | 0.9131 | 0.925 | 0.897 | 1.5 | 30 min |
 | DistilBERT | 66M | 3 | 0.9133 | 0.917 | 0.908 | 1.5 | 53 min |
-| ELECTRA-small | 14M | 2 | 0.9111 | 0.919 | 0.901 | 0.55 | 9 min |
-| ELECTRA-small | 14M | 3 | 0.9143 | 0.910 | 0.920 | 0.55 | 15 min |
-| ELECTRA-small, Jev-style heads | 14M | 2 | 0.9071 | 0.916 | 0.895 | 0.83 | 17 min |
-| ELECTRA-small, Jev-style heads | 14M | 3 | 0.9097 | 0.929 | 0.884 | 0.83 | 27 min |
+| ELECTRA-small | 13.5M | 2 | 0.9111 | 0.919 | 0.901 | 0.55 | 9 min |
+| ELECTRA-small | 13.5M | 3 | 0.9143 | 0.910 | 0.920 | 0.55 | 15 min |
+| ELECTRA-small, Jev-style heads | 13.5M | 2 | 0.9071 | 0.916 | 0.895 | 0.83 | 17 min |
+| ELECTRA-small, Jev-style heads | 13.5M | 3 | 0.9097 | 0.929 | 0.884 | 0.83 | 27 min |
 | BERT-base, Jev-style heads | 110M | 3 | 0.9130 | 0.913 | 0.914 | 5.3 | 230 min |
 | Ensemble: BERT-base (2 epochs) + ELECTRA-small (3 epochs) | 123M | — | 0.9222 | 0.925 | 0.918 | 3.3 | 75 min |
 | Text CNN, from scratch | 4.1M | 8 | 0.8700 | 0.906 | 0.824 | 0.56 | 4 min |
