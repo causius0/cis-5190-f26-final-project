@@ -47,7 +47,11 @@ Ensembles are allowed but must live inside the one `Model` class so all weights 
 1. Best model on the leaderboard: done, `submission/bert-base-uncased-half/` (`model.py`, `preprocess.py`, `model.pt`, 218 MB in float16).
 2. **5-page written report** on the LaTeX template attached to the Ed FAQ thread (`cis 519:419-project-report-template.tex`; its sections are introduction, core components, exploratory components and team contributions). The main body is at most 5 pages; figures and tables count, references do not; an appendix is allowed, but the graders read the main body. It must cover data collection, cleaning and splitting, the model design iterations, the evaluation protocol and results, **each member's contributions**, and exploratory component(s) (code, technique, analysis, teaching, application, datasets, comparison: a few, not all).
 3. **Video, 10 minutes at most**, every member presents a part, uploaded as a file to Gradescope (not a link). It shows the problem, the data collection and cleaning, the final model and its leaderboard result, an exploratory component, and predictions on a few example inputs.
-4. **Full code** as a zip for Gradescope. The repository stays private, so the report carries no GitHub link; the build command is in `report/notes.md`, section 9. Build the zip again after the last commit.
+4. **Full code** as a zip for Gradescope. The repository stays private, so the report carries no GitHub link. Build the zip from the repository root after the last commit. It leaves out the course's baseline weights, the November link file, this file and `progress.md`, which stay in the repository only (56 files, 1.1 MB on Dec 6):
+
+   ```bash
+   git archive --format=zip -9 -o ~/Desktop/cis5190-project-code.zip HEAD -- ':(exclude)baseline/model.pt' ':!data/url_train_combined.csv' ':!AGENTS.md' ':!progress.md'
+   ```
 5. **Dataset** as a Hugging Face Dataset with its link in the report: done and public, `causius0/cis5190-fox-nbc-headlines`.
 6. Spec §4.1 asks for the models' metrics in line charts, the baseline included. The team's chart is `analysis/model_chart_main.png`, one bar per model sorted by score, because a line through the models in iteration order reads as a progression that did not happen; `analysis/model_chart.png` adds the hyperparameter variants.
 

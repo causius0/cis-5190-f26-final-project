@@ -338,19 +338,11 @@ From the git history; each member should write their own paragraph.
   locally or on Colab).
 - **Dataset:** `https://huggingface.co/datasets/causius0/cis5190-fox-nbc-headlines`, public.
 - **Code:** a zip of the committed files for Gradescope. The GitHub repository stays private, so
-  the report carries no GitHub link. Build it from the repository root after the last commit:
-
-  ```bash
-  git archive --format=zip -9 -o ~/Desktop/cis5190-project-code.zip HEAD -- ':(exclude)baseline/model.pt' ':!data/url_train_combined.csv' ':!AGENTS.md' ':!progress.md'
-  ```
-
-  It leaves out the course's 25 MB baseline weights, the 26 MB November link file, and `AGENTS.md`
-  and `progress.md`, which stay in the repository only (56 files, 1.1 MB on Dec 6).
-  `requirements-nlp.txt` covers the NLP track; torch 2.9.1 as on the backend.
+  the report carries no GitHub link. The zip leaves out data files and is built again after the
+  last commit. `requirements-nlp.txt` covers the NLP track; torch 2.9.1 as on the backend.
 - **Every number:** `report/model_table.md` (all of them in one place), `results/finetune.jsonl`
   (each training run and classical model), `results/models.jsonl` (each model through the official
-  evaluator), `results/logistic_regression_siri.txt` (Siri's script output), `progress.md` (what
-  happened when; in the repository, not in the zip).
+  evaluator), `results/logistic_regression_siri.txt` (Siri's script output).
 
 ## 10. Still open
 
