@@ -362,6 +362,85 @@ class CnnClassifier(nn.Module):
         return self(pad_batch(encoded)).argmax(dim=-1).tolist()
 
 
+class MlpClassifier(nn.Module):
+    """A plain feed-forward network (MLP) over a bag of tokens: the embeddings
+    of the headline's word pieces are averaged, so word order is lost, and
+    fully connected layers with ReLU and dropout classify the average (a deep
+    averaging network, Iyyer et al., 2015). Averaging embeddings is the same
+    as one linear layer on a length-normalized bag-of-words vector. With
+    bigram_buckets above 0, each pair of neighbouring tokens is hashed into a
+    second table and averaged in too (as in fastText), which gives back a
+    little local order. Nothing in it is pretrained."""
+
+    def __init__(self, config: dict, tokenizer: WordPieceTokenizer, num_classes: int = 2):
+        super().__init__()
+        self.tokenizer = tokenizer
+        width, dropout = config.get("embedding_size", 128), config.get("dropout", 0.3)
+        self.buckets = config.get("bigram_buckets", 0)
+        self.embeddings = nn.Embedding(config["vocab_size"], width, padding_idx=PAD_ID)
+        self.bigrams = nn.Embedding(self.buckets, width) if self.buckets else None
+        layers: List[nn.Module] = []
+        size = width
+        for hidden in config.get("hidden_sizes", [256]):
+            layers += [nn.Dropout(dropout), nn.Linear(size, hidden), nn.ReLU()]
+            size = hidden
+        layers += [nn.Dropout(dropout), nn.Linear(size, num_classes)]
+        self.layers = nn.Sequential(*layers)
+
+    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+        # Only the words go in the bag: [CLS], [SEP] and padding are left out.
+        words = (input_ids != PAD_ID) & (input_ids != self.tokenizer.cls) & (input_ids != self.tokenizer.sep)
+        keep = words.unsqueeze(-1).to(self.embeddings.weight.dtype)
+        total, count = (self.embeddings(input_ids) * keep).sum(1), keep.sum(1)
+        if self.bigrams is not None:
+            pair = keep[:, :-1] * keep[:, 1:]  # both tokens are words
+            index = (input_ids[:, :-1] * 1000003 + input_ids[:, 1:]) % self.buckets
+            total, count = total + (self.bigrams(index) * pair).sum(1), count + pair.sum(1)
+        return self.layers(total / count.clamp(min=1.0))  # an empty headline is the zero vector
+
+    @torch.no_grad()
+    def predict(self, batch) -> List[int]:
+        self.eval()
+        encoded = [self.tokenizer.encode(str(text)) for text in batch]
+        return self(pad_batch(encoded)).argmax(dim=-1).tolist()
+
+
+class RnnClassifier(nn.Module):
+    """A bidirectional recurrent network over learned token embeddings: an LSTM
+    (Hochreiter and Schmidhuber, 1997) or a GRU (Cho et al., 2014) reads the
+    headline left to right and right to left, and the two final states go to
+    one linear layer. The padded batch is packed, so padding never enters the
+    recurrence and a headline is read the same alone or in a batch. Nothing in
+    it is pretrained."""
+
+    def __init__(self, config: dict, tokenizer: WordPieceTokenizer, num_classes: int = 2):
+        super().__init__()
+        self.tokenizer = tokenizer
+        width, hidden = config.get("embedding_size", 128), config.get("hidden_size", 128)
+        layers = config.get("num_layers", 1)
+        cell = {"lstm": nn.LSTM, "gru": nn.GRU}[config.get("cell", "lstm")]
+        self.embeddings = nn.Embedding(config["vocab_size"], width, padding_idx=PAD_ID)
+        self.rnn = cell(width, hidden, num_layers=layers, batch_first=True, bidirectional=True,
+                        dropout=config.get("dropout", 0.5) if layers > 1 else 0.0)
+        self.dropout = nn.Dropout(config.get("dropout", 0.5))
+        self.classifier = nn.Linear(2 * hidden, num_classes)
+
+    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+        lengths = (input_ids != PAD_ID).sum(1).clamp(min=1).cpu()
+        packed = nn.utils.rnn.pack_padded_sequence(self.embeddings(input_ids), lengths, batch_first=True,
+                                                   enforce_sorted=False)
+        _, state = self.rnn(packed)
+        final = state[0] if isinstance(state, tuple) else state  # an LSTM returns (hidden, cell)
+        both = torch.cat([final[-2], final[-1]], dim=1)  # the last layer's forward and backward states
+        return self.classifier(self.dropout(both))
+
+    @torch.no_grad()
+    def predict(self, batch) -> List[int]:
+        self.eval()
+        encoded = [self.tokenizer.encode(str(text)) for text in batch]
+        return self(pad_batch(encoded)).argmax(dim=-1).tolist()
+
+
 class EnsembleClassifier(nn.Module):
     """Several classifiers that share one vocabulary, each asked the same
     headlines: the mean of their class probabilities is the answer. The

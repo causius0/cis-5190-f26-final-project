@@ -73,11 +73,22 @@ In order, with validation accuracy; all through the official evaluator (`results
 | 13 | Small transformer, from scratch | 0.8777 | 0.20 | 11.0M | no pretrained weights |
 | 14–23 | Hyperparameter check (ELECTRA-small at three higher rates; BERT-base at two other rates, two weight decays, no warm-up, batch 32, second seed) | 0.9053 to 0.9169 | | | none beat the default |
 | 24 | BERT-base, Jev-style heads, 3 epochs | 0.9130 | 5.3 | 110M | the typed heads on the bigger encoder |
+| 25 | MLP (bag of tokens), from scratch | 0.8456 | 0.054 | 3.9M | no word order |
+| 26 | MLP + hashed bigrams, from scratch | 0.8440 | 0.056 | 20.7M | pairs of neighbouring tokens |
+| 27 | BiLSTM, from scratch | 0.8864 | 0.14 | 4.2M | best from-scratch model |
+| 28 | BiGRU, from scratch | 0.8853 | 0.12 | 4.1M | |
+| 29 | MLP, BERT-base word-piece embeddings | 0.8465 | 0.056 | 23.6M | pretrained token vectors only |
+| 30 | BiGRU, BERT-base word-piece embeddings | 0.8910 | 0.13 | 24.1M | pretrained token vectors only |
+
+Models 25–30 were scored on the validation table rebuilt on Dec 5 from the scraper's output (72,391
+links against 72,422; the course baseline scores 0.7234 on both). Their learning-rate searches, and
+a 768-wide from-scratch MLP as a control (0.8507), are in `results/finetune.jsonl` and
+`nlp/HYPERPARAMETERS.md`.
 
 Not exported, validation only (`results/finetune.jsonl`): frozen BERT-base vectors with a logistic
 regression, 0.8370; PCA before logistic regression or a perceptron (section 6, item 8).
 
-The chart for the report is `analysis/line_charts.png`: accuracy and inference time for all 24
+The chart for the report is `analysis/line_charts.png`: accuracy and inference time for all 30
 recorded models, the baseline included, in iteration order.
 
 ## 5. Evaluation protocol and results
@@ -111,30 +122,40 @@ recorded models, the baseline included, in iteration order.
    0.8700, small transformer 0.8777, frozen BERT vectors with a linear classifier 0.8370,
    fine-tuned BERT-base 0.9172. Fine-tuning is worth 8 points over the frozen vectors of the same
    encoder. (`nlp/finetune.py --from-scratch`, `nlp/frozen_embeddings.py`)
-2. **A Jev-style decision head.** The headline is read together with a yes/no, a multiple-choice
+2. **How much word order, and how much of pretraining, matters.** A ladder of architectures
+   trained from scratch on the same data: MLP over a bag of tokens 0.8456, text CNN 0.8700, small
+   transformer 0.8777, BiLSTM 0.8864. Reading the order is worth about 4 points over the bag of
+   words, most on short and middle-length headlines (+7.4 and +6.0 points for the BiGRU over the
+   MLP; +1.3 on 11 words or more), and the bag-of-words MLP leans on Fox (NBC recall 0.718).
+   Pretraining split in two: BERT-base's word-piece vectors alone add 0.6 points to the BiGRU
+   (0.8910) and nothing to the MLP (below a from-scratch control of the same width); fine-tuning
+   the whole pretrained network adds the rest, 2.6 points more (0.9172). (`--head mlp`,
+   `--head rnn`, `--init-embeddings`; README, "MLP and recurrent networks";
+   `notebooks/neural_networks.ipynb`)
+3. **A Jev-style decision head.** The headline is read together with a yes/no, a multiple-choice
    and an ordered question; one head per question type scores the candidates, nothing is generated.
    It stays behind the plain head on both encoders: on ELECTRA-small 0.9071 against 0.9111 after
    two epochs and 0.9097 against 0.9143 after three; on BERT-base 0.9130 against 0.9150 after
    three (0.9172 after two). The longer input costs 1.5 times the inference time on ELECTRA-small
    and nearly double on BERT-base, and it does not help an ensemble (BERT-base with both heads:
    0.9193). (`--head decision`, `nlp/transformer.py`, `DecisionClassifier`)
-3. **Hyperparameters with their sources.** Each default is tied to the paper it comes from (BERT,
+4. **Hyperparameters with their sources.** Each default is tied to the paper it comes from (BERT,
    RoBERTa, ELECTRA, the fine-tuning stability study, AdamW, Kim 2014, a class-imbalance study),
    and each was varied on validation: nothing beat the default. The BERT-base runs lie within
    0.9135 to 0.9172, about the size of the seed-to-seed difference. (`nlp/HYPERPARAMETERS.md`)
-4. **Ensembles.** Mean of class probabilities inside one `Model`, as the leaderboard allows. Thirteen
+5. **Ensembles.** Mean of class probabilities inside one `Model`, as the leaderboard allows. Thirteen
    combinations were compared before exporting: BERT-base plus ELECTRA-small is best on validation
    (0.9222) and smallest (245 MB); more members lower it, because models trained alike share their
    mistakes. (`nlp/validation_predictions.py --ensemble`, `nlp/export.py` with several runs)
-5. **Error analysis** of BERT-base by headline length, month and section, and the drift through
+6. **Error analysis** of BERT-base by headline length, month and section, and the drift through
    2026. (`nlp/error_analysis.py`, README, "Where BERT-base's errors are")
-6. **Does older data help:** pre-2023 links lower accuracy (section 3).
+7. **Does older data help:** pre-2023 links lower accuracy (section 3).
    (`analysis/extended_set_check.py`)
-7. **Plain PyTorch in place of the `transformers` package**, since the leaderboard backend has
+8. **Plain PyTorch in place of the `transformers` package**, since the leaderboard backend has
    none: encoder and WordPiece tokenizer written to match Hugging Face, tokenizer identical on
    every headline and encoder outputs within 6e-5; the same code trains and ships.
    (`nlp/transformer.py`, `nlp/verify.py`, `nlp/export.py`)
-8. **Does dimensionality reduction help a simple classifier?** No. TF-IDF vectors (296,710
+9. **Does dimensionality reduction help a simple classifier?** No. TF-IDF vectors (296,710
    features) with logistic regression score 0.8465; reduced first to 64, 128, 256 or 512
    dimensions (TruncatedSVD) they score 0.7620, 0.7715, 0.7829, 0.7989. Frozen BERT vectors
    (768) with logistic regression score 0.8365; reduced to 64, 128 or 256 (PCA): 0.7961, 0.8084,
@@ -158,7 +179,10 @@ From the git history; each member should write their own paragraph.
   frozen-embedding comparisons), the analysis scripts, the chart, the Hugging Face dataset, the
   leaderboard submissions, and `nlp/HYPERPARAMETERS.md`.
 - **Nelson Gou:** the robots.txt-aware sitemap scraper (`scraping/scrape_links.py`, merged Nov 5)
-  and the earlier merged dataset (`scraping/merge_dataset.py`); the neural-network track.
+  and the earlier merged dataset (`scraping/merge_dataset.py`); the neural-network track: the MLP
+  (with and without hashed bigrams) and the bidirectional LSTM/GRU (`MlpClassifier`,
+  `RnnClassifier`), their learning-rate searches, the BERT word-piece-embedding variants with a
+  width control, the word-order analysis, and `notebooks/neural_networks.ipynb`.
 - **Siri Challa:** the cleaned text variant of the baseline preprocessing (`clean_data`, merged
   Dec 4); the logistic-regression track.
 
@@ -166,6 +190,8 @@ From the git history; each member should write their own paragraph.
 
 - **Model:** `submission/bert-base-uncased-half/` (passes `eval_project_b.py` at 0.9172).
 - **Chart:** `analysis/line_charts.png`.
+- **Notebook:** `notebooks/neural_networks.ipynb`, the MLP and recurrent models step by step (runs
+  locally or on Colab).
 - **Dataset:** `causius0/cis5190-fox-nbc-headlines` on the Hub; must be readable by the graders
   when the report links to it.
 - **Code:** this repository; `requirements-nlp.txt` for the NLP track, torch 2.9.1 as on the
@@ -178,6 +204,6 @@ From the git history; each member should write their own paragraph.
 - Whether AI-generated training data is acceptable: the assignment text does not say; waiting for
   the course staff before anything is trained on it.
 - Report text and the video, in which every member presents.
-- Nelson's and Siri's results and paragraphs.
+- Siri's results and paragraph; Nelson's paragraph in Nelson's own words (the results are in).
 - The dataset is private on the Hub; it has to be readable by the graders when the report links
   to it.

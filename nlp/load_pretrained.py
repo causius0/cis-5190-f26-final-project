@@ -88,3 +88,10 @@ def load_encoder(bert: BertModel, state_dict: dict, repo_id: str) -> None:
     missing, unexpected = bert.load_state_dict(state_dict, strict=False)
     if missing or unexpected:
         raise RuntimeError(f"{repo_id}: not in the checkpoint {missing[:4]}; not in the model {unexpected[:4]}")
+
+
+def word_embeddings(repo_id: str) -> tuple[list[str], torch.Tensor]:
+    """(vocabulary, input word-piece embedding table [vocab, width]) of a checkpoint:
+    the pretrained vectors of the tokens alone, before any position, segment or context."""
+    _, vocab, state_dict = fetch(repo_id)
+    return vocab, state_dict["embeddings.word_embeddings.weight"].float()

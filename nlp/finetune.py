@@ -5,18 +5,28 @@ Trains only on `load_split("train")`, the provided links plus the scraped
 they are what the checkpoint is chosen on (data_prep/README.md,
 "Contamination"). The weights with the best validation accuracy are kept.
 
-Three classifiers, each fine-tuned from a pretrained encoder by default:
+The classifiers; the first two are fine-tuned from a pretrained encoder by default:
   --head cls        one linear layer on the [CLS] state (BertClassifier)
   --head decision   Jev-style typed decision heads (DecisionClassifier): the
                     headline is read together with a yes/no, a multiple-choice
                     and an ordered question; each training batch asks one of
                     them, and the multiple-choice head is what is scored
   --head cnn        a text CNN over learned token embeddings (CnnClassifier)
+  --head mlp        a plain feed-forward network over the averaged token
+                    embeddings, i.e. a bag of words (MlpClassifier);
+                    --bigram-buckets N adds hashed pairs of neighbouring tokens
+  --head rnn        a bidirectional LSTM, or GRU with --cell gru (RnnClassifier)
+
+    --init-embeddings REPO (with cnn, mlp or rnn) starts the token embedding
+                    table from REPO's pretrained word-piece embeddings, e.g.
+                    bert-base-uncased (768 wide) instead of random vectors;
+                    the rest of the network is still trained from scratch.
 
     --from-scratch drops the pretrained weights: everything, embeddings
                     included, is learned from the training table. With it,
                     --head cls is a small transformer encoder (4 layers, 256
-                    wide) and --head cnn the text CNN. The vocabulary is read
+                    wide) and --head cnn the text CNN; --head mlp and --head
+                    rnn are always from scratch. The vocabulary is read
                     from --vocab-from (a finished run folder), so nothing is
                     downloaded. Such a model needs a higher learning rate and
                     more epochs than a pretrained one; see SCRATCH below.
@@ -25,6 +35,9 @@ Three classifiers, each fine-tuned from a pretrained encoder by default:
     .venv/bin/python -m nlp.finetune --pretrained bert-base-uncased --epochs 2
     .venv/bin/python -m nlp.finetune --pretrained google/electra-small-discriminator --head decision
     .venv/bin/python -m nlp.finetune --from-scratch --head cnn --epochs 8
+    .venv/bin/python -m nlp.finetune --from-scratch --head mlp --epochs 8
+    .venv/bin/python -m nlp.finetune --from-scratch --head rnn --cell gru --epochs 8
+    .venv/bin/python -m nlp.finetune --head rnn --cell gru --init-embeddings bert-base-uncased --epochs 8
     .venv/bin/python -m nlp.export runs/bert-base-uncased     # -> submission/<name>/
 
 Runs on the Mac GPU (MPS) when there is one. Settings and results go to
@@ -46,9 +59,9 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .load_pretrained import fetch, load_encoder
-from .transformer import (BertClassifier, CnnClassifier, DecisionClassifier, WordPieceTokenizer, pad_batch,
-                          segment_types)
+from .load_pretrained import fetch, load_encoder, word_embeddings
+from .transformer import (BertClassifier, CnnClassifier, DecisionClassifier, MlpClassifier, RnnClassifier,
+                          WordPieceTokenizer, pad_batch, segment_types)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FOX, NBC = 0, 1
@@ -58,7 +71,29 @@ SCRATCH = {
     "transformer-small": dict(hidden_size=256, num_hidden_layers=4, num_attention_heads=4, intermediate_size=1024,
                               max_position_embeddings=64, type_vocab_size=2),
     "cnn": dict(embedding_size=128, filter_sizes=[2, 3, 4, 5], num_filters=128, dropout=0.5),
+    # A deep averaging network (Iyyer et al., 2015): averaged embeddings, one hidden layer.
+    "mlp": dict(embedding_size=128, hidden_sizes=[256], dropout=0.3, bigram_buckets=0),
+    # One bidirectional layer, as wide as the CNN's embeddings.
+    "rnn": dict(embedding_size=128, hidden_size=128, num_layers=1, cell="lstm", dropout=0.5),
 }
+CLASSES = {"cls": BertClassifier, "decision": DecisionClassifier, "cnn": CnnClassifier, "mlp": MlpClassifier,
+           "rnn": RnnClassifier}
+NEURAL = ("cnn", "mlp", "rnn")  # the heads that are whole models of their own, not heads on an encoder
+
+
+def scratch_name(args: argparse.Namespace) -> str:
+    """Default run name of a from-scratch model: cnn-scratch, mlp-scratch, mlp-bigrams-scratch, bilstm-scratch, ..."""
+    if args.head == "mlp":
+        return "mlp-bigrams-scratch" if args.bigram_buckets else "mlp-scratch"
+    if args.head == "rnn":
+        return f"bi{args.cell}-scratch"
+    return ("cnn" if args.head == "cnn" else "transformer-small") + "-scratch"
+
+
+def embedding_name(args: argparse.Namespace) -> str:
+    """Default run name with --init-embeddings: mlp-bert-emb, bigru-bert-emb, ..."""
+    model = scratch_name(args).removesuffix("-scratch")
+    return f"{model}-{args.init_embeddings.rstrip('/').split('/')[-1].split('-')[0]}-emb"
 
 
 def t(msg: str) -> None:
@@ -71,7 +106,14 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--pretrained", default=None,
                     help="Hugging Face repo, e.g. bert-base-uncased, distilbert-base-uncased, google/electra-small-discriminator; "
                          "not needed with --from-scratch")
-    ap.add_argument("--head", default="cls", choices=["cls", "decision", "cnn"], help="see the module docstring")
+    ap.add_argument("--head", default="cls", choices=list(CLASSES), help="see the module docstring")
+    ap.add_argument("--cell", default="lstm", choices=["lstm", "gru"], help="with --head rnn: the recurrent cell")
+    ap.add_argument("--bigram-buckets", type=int, default=0,
+                    help="with --head mlp: hash pairs of neighbouring tokens into this many embeddings (0 = words only)")
+    ap.add_argument("--embedding-size", type=int, default=None,
+                    help="with --head cnn, mlp or rnn from scratch: width of the token embeddings (default: SCRATCH's)")
+    ap.add_argument("--init-embeddings", default=None, metavar="REPO",
+                    help="with --head cnn, mlp or rnn: start the token embeddings from this checkpoint's word-piece embeddings")
     ap.add_argument("--from-scratch", action="store_true",
                     help="random initial weights: everything, embeddings included, is learned from the training table")
     ap.add_argument("--vocab-from", type=Path, default=REPO_ROOT / "runs/bert-base-uncased",
@@ -99,7 +141,7 @@ def shown(path: Path) -> Path:
 
 
 class PlainHead:
-    """BertClassifier or CnnClassifier as the training loop sees it: one question, the class itself."""
+    """BertClassifier, CnnClassifier, MlpClassifier or RnnClassifier as the training loop sees it: one question, the class itself."""
     kinds = ("class",)
     scored_as = "class"
 
@@ -183,13 +225,20 @@ def main() -> None:
     from data_prep import load_split, texts_and_labels
 
     args = parse_args()
+    if args.head in ("mlp", "rnn"):
+        args.from_scratch = True  # nothing pretrained exists for these
+    if args.init_embeddings:
+        if args.head not in NEURAL:
+            raise SystemExit("--init-embeddings goes with --head cnn, mlp or rnn.")
+        args.from_scratch = True  # everything but the embedding table starts at random
     if args.from_scratch and args.head == "decision":
-        raise SystemExit("--from-scratch goes with --head cls (a small transformer) or --head cnn.")
+        raise SystemExit("--from-scratch goes with --head cls (a small transformer), cnn, mlp or rnn.")
     if not args.from_scratch and not args.pretrained:
         raise SystemExit("--pretrained is needed unless --from-scratch is given.")
-    base = ("cnn" if args.head == "cnn" else "transformer-small") + "-scratch" if args.from_scratch else \
-        args.pretrained.rstrip("/").split("/")[-1]
-    args.name = args.name or base + ("" if args.head == "cls" else f"-{args.head}")
+    if args.from_scratch:
+        args.name = args.name or (embedding_name(args) if args.init_embeddings else scratch_name(args))
+    else:
+        args.name = args.name or args.pretrained.rstrip("/").split("/")[-1] + ("" if args.head == "cls" else f"-{args.head}")
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     device = args.device
@@ -198,20 +247,37 @@ def main() -> None:
 
     if args.from_scratch:
         vocab = (args.vocab_from / "vocab.txt").read_text(encoding="utf-8").split("\n")
-        config = {**SCRATCH["cnn" if args.head == "cnn" else "transformer-small"], "vocab_size": len(vocab)}
+        config = {**SCRATCH[args.head if args.head in NEURAL else "transformer-small"], "vocab_size": len(vocab)}
+        if args.head == "mlp":
+            config["bigram_buckets"] = args.bigram_buckets
+        if args.head == "rnn":
+            config["cell"] = args.cell
+        if args.embedding_size:
+            if args.head not in NEURAL or args.init_embeddings:
+                raise SystemExit("--embedding-size goes with --head cnn, mlp or rnn, without --init-embeddings.")
+            config["embedding_size"] = args.embedding_size
         source = "from scratch"
+        if args.init_embeddings:
+            pretrained_vocab, table = word_embeddings(args.init_embeddings)
+            if pretrained_vocab != vocab:
+                raise SystemExit(f"{args.init_embeddings} has another vocabulary than {shown(args.vocab_from)}/vocab.txt.")
+            config["embedding_size"] = table.shape[1]
+            source = f"{args.init_embeddings} word-piece embeddings"
     else:
         config, vocab, state_dict = fetch(args.pretrained)
         source = args.pretrained
     tokenizer = WordPieceTokenizer(vocab, max_len=args.max_len)
-    model = {"cls": BertClassifier, "decision": DecisionClassifier, "cnn": CnnClassifier}[args.head](config, tokenizer)
+    model = CLASSES[args.head](config, tokenizer)
     if not args.from_scratch:
         load_encoder(model.bert, state_dict, args.pretrained)
+    if args.init_embeddings:
+        with torch.no_grad():
+            model.embeddings.weight.copy_(table)
     parameters = sum(p.numel() for p in model.parameters())
     if args.lr is None:  # from scratch wants a rate two orders of magnitude higher than fine-tuning
-        args.lr = (1e-3 if args.head == "cnn" else 5e-4) if args.from_scratch else (3e-5 if parameters >= 100e6 else 5e-5)
+        args.lr = (1e-3 if args.head in NEURAL else 5e-4) if args.from_scratch else (3e-5 if parameters >= 100e6 else 5e-5)
     model.to(device)
-    head = PlainHead(model) if args.head in ("cls", "cnn") else DecisionHead(model)
+    head = DecisionHead(model) if args.head == "decision" else PlainHead(model)
 
     train_rows, val_rows = load_split("train"), load_split("val")
     X_train, y_train = texts_and_labels(train_rows)
@@ -291,8 +357,10 @@ def main() -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     torch.save(best["weights"], run_dir / "model.pt")
     seconds = round(time.time() - started)
-    record = {"name": args.name, "family": "neural" if args.head == "cnn" else "transformer", "head": args.head,
-              "pretrained": args.pretrained or "none (from scratch)", "from_scratch": args.from_scratch,
+    record = {"name": args.name, "family": "neural" if args.head in NEURAL else "transformer", "head": args.head,
+              "pretrained": args.pretrained or (f"{args.init_embeddings} (word-piece embeddings only)" if args.init_embeddings
+                                                   else "none (from scratch)"),
+              "from_scratch": args.from_scratch, "init_embeddings": args.init_embeddings,
               "parameters": parameters, "device": device, "train_rows": len(X_train), "val_rows": len(X_val),
               "epochs": args.epochs, "steps": step, "batch_size": args.batch_size, "lr": args.lr, "max_len": args.max_len,
               "seconds": seconds, "best_step": best["step"], **best["result"],
