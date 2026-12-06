@@ -11,7 +11,7 @@ never share a file. The steps, the reasons and the columns are in
 [`data_prep/README.md`](data_prep/README.md); the row counts of the latest build are in
 [`data_prep/REPORT.md`](data_prep/REPORT.md).
 
-The dataset is on the Hugging Face Hub, with a card that carries the write-up:
+The dataset is on the Hugging Face Hub, public, with a card that carries the write-up:
 [causius0/cis5190-fox-nbc-headlines](https://huggingface.co/datasets/causius0/cis5190-fox-nbc-headlines).
 It holds the provided links, the three processed tables, the raw scraper output and the build
 report (810 MB). `data_prep/publish_hf.py` uploads it again after a rebuild.
@@ -21,6 +21,35 @@ from data_prep import load_split, texts_and_labels
 X_train, y_train = texts_and_labels(load_split("train"))  # 0 = FoxNews, 1 = NBC
 X_val, y_val = texts_and_labels(load_split("val"))
 ```
+
+## Every model in one table and one chart
+
+`analysis/model_comparison.py` reads `results/models.jsonl`, `results/finetune.jsonl` and the saved
+validation probabilities and writes [`report/model_table.md`](report/model_table.md): all 30 models
+scored through the official evaluator (accuracy, Fox and NBC recall, time per link, parameters, and
+who trained each), the 24 classical configurations, and the 58 training runs with their
+hyperparameter searches. The same script draws the charts. `analysis/model_chart_main.png` has one
+bar per model, sorted by validation accuracy, with the inference time per link beside it: 26
+models, the baseline, the transformers, the from-scratch networks, the ensembles and the logistic
+regression included. `analysis/model_chart.png` adds the ten hyperparameter variants of BERT-base
+and ELECTRA-small in pale.
+
+## Logistic regression track (`analysis/logistic_regression.py`)
+
+TF-IDF over word 1- and 2-grams (terms in 3 to 50% of the headlines, sublinear term frequency) and
+a logistic regression whose strength is chosen by 5-fold cross-validation (C = 10). The script reads
+`data/url_train_combined.csv`, the November merge of the provided links and the first scrape,
+cleans it (empty headlines, headlines with both labels and repeated headlines are removed) and
+splits it 80/20 at random. The links of 2026 are in both halves there, so its 0.8238 does not
+compare with the table below. `analysis/logistic_regression_shared.py` runs the same vectorizer and
+classifier on the team's split, trained on the training table and scored on the 2026 links:
+**0.8416** (Fox recall 0.918, NBC recall 0.740), also the best of her grid there (C of 0.01, 0.1, 1,
+10 and 100: 0.6942, 0.7959, 0.8382, 0.8416, 0.8252). Her other experiments on that split: words
+alone 0.8328 and bigrams alone 0.7624 (C = 1), and 2 to 200 SVD components first, which lower the
+score to between 0.5932 and 0.7733. The records are in `results/finetune.jsonl` (marked with her
+script's name), her script's own output in `results/logistic_regression_siri.txt`, and her four
+figures in `analysis/logistic_*.png` (confusion matrix, largest coefficients, regularization
+strength, SVD dimensions).
 
 ## NLP track: transformers and a text CNN (`nlp/`)
 
@@ -42,9 +71,10 @@ uv pip install --python .venv/bin/python -r requirements-nlp.txt
 
 Models train on `load_split("train")` only and are chosen on the 2026 validation table. Training
 details go to `results/finetune.jsonl`; the score of each exported model on the leaderboard's own
-path goes to `results/models.jsonl` (`analysis/record_result.py`), which is what
-`analysis/line_charts.py` draws. Where each hyperparameter comes from, with the arXiv sources, is
-in [`nlp/HYPERPARAMETERS.md`](nlp/HYPERPARAMETERS.md).
+path goes to `results/models.jsonl` (`analysis/record_result.py`), which
+`analysis/model_comparison.py` turns into the table and the charts above. Where each hyperparameter
+comes from, with the arXiv sources, is in
+[`nlp/HYPERPARAMETERS.md`](nlp/HYPERPARAMETERS.md).
 
 ### Results on the 2026 validation links
 
@@ -64,7 +94,7 @@ link (7 minutes for 8,000 links).
 | ELECTRA-small, Jev-style heads | 13.5M | 2 | 0.9071 | 0.916 | 0.895 | 0.83 | 17 min |
 | ELECTRA-small, Jev-style heads | 13.5M | 3 | 0.9097 | 0.929 | 0.884 | 0.83 | 27 min |
 | BERT-base, Jev-style heads | 110M | 3 | 0.9130 | 0.913 | 0.914 | 5.3 | 230 min |
-| Ensemble: BERT-base (2 epochs) + ELECTRA-small (3 epochs) | 123M | — | 0.9222 | 0.925 | 0.918 | 3.3 | 75 min |
+| Ensemble: BERT-base (2 epochs) + ELECTRA-small (3 epochs) | 122M | — | 0.9222 | 0.925 | 0.918 | 3.3 | 75 min |
 | Text CNN, from scratch | 4.1M | 8 | 0.8700 | 0.906 | 0.824 | 0.56 | 4 min |
 | Small transformer, from scratch | 11.0M | 10 | 0.8777 | 0.882 | 0.871 | 0.20 | 18 min |
 | MLP (bag of tokens), from scratch | 3.9M | 8 | 0.8456 | 0.941 | 0.718 | 0.054 | 10 min |

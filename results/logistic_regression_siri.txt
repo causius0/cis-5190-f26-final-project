@@ -1,0 +1,42 @@
+Output of analysis/logistic_regression.py at commit a4dece0 (Siri), run unmodified on 2026-12-06.
+Her protocol: a random 80/20 split (seed 42) of data/url_train_combined.csv after her cleaning steps, so the
+2026 links are in both halves. The same settings on the team's split (train on 2023-2025, validate on 2026)
+are in results/finetune.jsonl, records with "settings": "analysis/logistic_regression.py (Siri)".
+
+Dataset size: 202952
+label
+FoxNews    103517
+NBC         99435
+Name: count, dtype: int64
+                                            headline    label  target
+0  oklahoma state superintendent ryan walters lea...  FoxNews       0
+1                                           calendar      NBC       1
+2  israel conducts airstrikes in west bank syria ...  FoxNews       0
+3  mpox strain surfaces us without international ...  FoxNews       0
+4  postal fraud investigator allegedly stole from...  FoxNews       0
+Training samples: 162361
+Validation samples: 40591
+Training matrix: (162361, 98297)
+Validation matrix: (40591, 98297)
+Training accuracy: 0.9488054397299844
+Validation accuracy: 0.8237540341455002
+              precision    recall  f1-score   support
+     FoxNews       0.82      0.84      0.83     20704
+         NBC       0.83      0.81      0.82     19887
+    accuracy                           0.82     40591
+   macro avg       0.82      0.82      0.82     40591
+weighted avg       0.82      0.82      0.82     40591
+  ngram_range  num_features  accuracy
+0      (1, 1)         25117  0.807864
+1      (2, 2)         73180  0.751078
+2      (1, 2)         98297  0.818556
+   dimensions  accuracy  variance_explained
+0           2  0.544259            0.002196
+1          10  0.617132            0.011388
+2          25  0.670863            0.023396
+3          50  0.691680            0.038182
+4         100  0.712818            0.061357
+5         200  0.732478            0.096456
+Best parameters: {'logistic__C': 10}
+Best CV accuracy: 0.8187003231149099
+Validation accuracy: 0.8237540341455002

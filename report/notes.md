@@ -4,34 +4,132 @@ Everything the report needs, in the order of the template (data, models, evaluat
 component, contributions), each item with where it comes from. Numbers are on the 72,422 scraped
 2026 validation links unless marked otherwise. The README has the fuller write-up of each part.
 
+## 0. Rules for the report and the submission (course FAQ thread, Dec 6)
+
+- **Template:** LaTeX, attached to the FAQ thread on Ed (`cis 519:419-project-report-template.tex`).
+  Its sections are introduction, core components, exploratory components and team contributions;
+  grading follows them.
+- **Length:** the main body is at most 5 pages. Figures and tables count; references do not. An
+  appendix is allowed, but the graders read the main body, so every finding that matters goes there.
+- **Due December 8, 7:59 PM ET**, on a separate Gradescope assignment. One submission for the team:
+  the report, the video as an uploaded file (not a link), the code as a zip or as a GitHub link in
+  the report, the Hugging Face dataset link in the report. The final model stays on the leaderboard.
+- **Video:** 10 minutes at most; shorter is fine. Every member presents a part.
+- **Every number in the report comes from a file named in these notes.** Nothing is typed from
+  memory; `report/model_table.md` is generated from the results files and is the first place to
+  look.
+
 ## 1. Data collection
 
 - **Provided:** `url_train.csv`, 4,800 links (2,372 Fox, 2,428 NBC).
-- **Scraped:** the public XML sitemaps that each site lists in its `robots.txt`; one request
-  returns up to 5,000 links with their last-modified date, and no article page is downloaded.
-  Requests are checked against `robots.txt`, spaced at least 2 s apart and cached. Result:
-  1,559,347 Fox links and 458,161 NBC links from 2014 on. (`scraping/scrape_links.py`,
-  `README.md`, "Collecting more training links")
+- **Scraped** (Nelson's `scraping/scrape_links.py`): the public XML sitemaps that each site lists in
+  its `robots.txt`; one request returns up to 5,000 links with their last-modified date, and no
+  article page is downloaded. Requests are checked against `robots.txt`, spaced at least 2 s apart
+  and cached. Result: 1,559,347 Fox links and 458,161 NBC links from 2014 on. (`README.md`,
+  "Collecting more training links"; section 2 has the steps)
 - **Why these two sources:** the task is to classify the link, and the test links are reduced to
   their headline words, so links alone are training data; headlines are never fetched.
-- **On the Hub:** the dataset with a card describing all of it:
-  `causius0/cis5190-fox-nbc-headlines` (private for now; 810 MB).
+- **On the Hub, public:** `https://huggingface.co/datasets/causius0/cis5190-fox-nbc-headlines`
+  (810 MB; the provided links, the raw scraper output, the four tables and a card that explains the
+  processing). A signed-out visitor can read it.
 
-## 2. Cleaning and preprocessing
+## 2. Data processing, by who did it
 
-- **Label:** from the host (`foxnews.com` = FoxNews, `nbcnews.com` = NBC).
-- **Headline:** exactly the leaderboard's rule: last path segment, file extension removed,
-  percent-decoded, split on `-` and `_`, words containing a digit dropped. Our version was checked
-  against the official code on 2,016,945 headlines: 0 mismatches. The check caught a bug in the
-  submitted `src/preprocess.py`, which cut headlines at a dot ("u.s. and china strike ..." became
-  "u.s"); fixed. (`data_prep/links.py`, `data_prep/build.py --parity-sample 0`)
-- **Removed:** scraped copies of provided links (4,015 training, 25 validation, 310 extended),
-  links from sitemaps that list no articles (563 NBC hub pages), headlines that also occur in the
-  validation set (1,328 training, 354 extended), and empty headlines from old URL formats
-  (16,729, extended only). Every other row is kept. (`data_prep/REPORT.md`)
-- **Headline length:** Fox mean 10.7 words, NBC 7.6 in the provided links; as WordPiece tokens the
-  median is 13 and the 99th percentile 22, so a maximum length of 48 never truncates.
-  (`nlp/verify.py`)
+Three people processed data, in this order. Nelson's scraper collected the links and his first merge
+made a balanced training file. Siri cleaned the link text in the baseline preprocessor and again in
+her logistic-regression script. The shared tables that every model trains on now are
+`data_prep/build.py`.
+
+### Nelson: collecting the links (`scraping/scrape_links.py`, merged Nov 5)
+
+1. Starts from the sitemap entries that each site lists in its `robots.txt` and walks sitemap
+   indexes recursively.
+2. Keeps only the sitemaps that list articles: Fox's `articles`, `liveblogs` and `news` types; NBC's
+   monthly `article`, `video` and `slideshow` sitemaps and its `select` sitemap. Categories,
+   sections, personalities, shows and video players are left out, and so is NBC's election-results
+   sitemap, which is thousands of near-identical pages.
+3. Every request is checked against `robots.txt`, identifies itself with a course user agent, waits
+   2 s plus jitter after the previous one, backs off on errors and is cached under `scraped/cache/`,
+   so a second run does not touch the site.
+4. Fox's article sitemap is paginated newest first, so the walk stops when a page is entirely older
+   than `--since`. NBC has one sitemap per month and type, so months outside the window are skipped
+   without being fetched.
+5. Output columns: `url`, `lastmod`, `title`, `sitemap`. Only the link is needed for training; the
+   label comes from the website name.
+
+### Nelson: the first merged file (`scraping/merge_dataset.py`, Nov 5)
+
+1. Normalize each link to `https://www.<host>/<path>`, without query string or trailing slash.
+2. Keep only `www.foxnews.com` and `www.nbcnews.com`; the label comes from the host.
+3. Keep only top-level sections that occur in `url_train.csv` (this drops NBC's `/video/` and
+   `/author/` pages and Fox's `outkick-*` sections).
+4. Remove duplicates on the normalized link; a provided link wins over its scraped copy.
+5. Subsample the larger outlet's scraped links, with a fixed seed, until both labels have the same
+   total.
+
+The result is `data/url_train_combined.csv`: 207,560 rows (`url`, `label`, `origin`), 103,780 per
+outlet (101,408 scraped and 2,372 provided for Fox; 101,352 and 2,428 for NBC). It covers 2023 to
+2026 in one file. It was the training file before the shared tables existed; because it mixes the
+years, a score on a random split of it is not comparable with a score on the 2026 validation links.
+
+### Siri: cleaning the link text
+
+1. `baseline/preprocess.py` (pull request #1, opened Nov 11, merged Dec 4). After the link has been
+   reduced to its words the leaderboard's way, a `clean_text` step lowercases it, replaces every
+   character that is not a letter or a space with a space, and collapses whitespace. The NBC label
+   rule was tightened from `"nbc" in host`, which would label cnbc.com as NBC, to `nbcnews.com` or
+   `nbc.com`.
+2. `analysis/logistic_regression.py` (branch `clean_data`, merged Dec 6). It reads
+   `data/url_train_combined.csv` through `src/preprocess.py`, keeps rows labelled FoxNews or NBC,
+   drops empty headlines, lowercases and strips, drops headlines that occur with both labels, and
+   drops repeated headlines. Her run leaves 202,952 rows of the 207,560 (103,517 Fox, 99,435 NBC);
+   on the current `src/preprocess.py` the same steps remove 2 empty headlines, 41 that occur with
+   both labels and 4,567 repeats, and keep 202,950.
+3. Her split is a stratified random 80/20 (seed 42): 162,361 training and 40,591 validation rows.
+   The 2026 links are in both halves, which is why her score is reported apart (section 4).
+4. Features: TF-IDF of word 1- and 2-grams, terms in at least 3 and at most 50% of the headlines,
+   sublinear term frequency: 98,297 features. Classifier: logistic regression with L2 penalty
+   (liblinear), the strength chosen by 5-fold cross-validation from 0.01 to 100: C = 10.
+   (`results/logistic_regression_siri.txt` is the script's full output)
+
+### Andrea: the shared tables (`data_prep/build.py`, `data_prep/links.py`, Dec 4)
+
+The input is the provided links plus the two scraper files (2,017,508 links). Each row goes through
+these steps in order; the counts of the latest build are in `data_prep/REPORT.md`.
+
+1. **Normalize and label.** `https://www.<host>/<path>` with no query string or trailing slash; the
+   label comes from the website name. Only `www.foxnews.com` and `www.nbcnews.com` count, because
+   the sitemaps also list images and other hosts. Links from sitemaps that list no articles are
+   dropped (563: NBC's curation hubs, author and static pages, which `robots.txt` names).
+2. **Reduce each link to its headline**, exactly as the leaderboard does: last path segment, no file
+   extension, percent-decoded, split on `-` and `_`, every word containing a digit removed. The
+   build runs `src/preprocess.py`, the file that runs on the leaderboard, on all 2,016,945 headlines
+   and stops if it disagrees with the `text` column: 0 mismatches. That check caught two bugs in the
+   earlier `src/preprocess.py` (it cut a headline at its last period, and it used the website name
+   as the text when a link had no headline left); both are fixed.
+3. **Date the link and split by year.** NBC: the month in the sitemap file name. Otherwise: the
+   sitemap's last-modified date. Before any removal: 265,292 links of 2023–2025, 72,447 of 2026,
+   1,679,206 from before 2023.
+4. **Drop scraped copies of provided links** (the provided row wins): 4,015 in training, 25 in
+   validation, 310 in the extended table. No link was scraped twice.
+5. **Drop empty headlines from the extended table only** (16,729), where they are an artifact of old
+   ID-only link formats. In training and validation they are rare (under 0.5%) and part of the real
+   distribution, so they stay.
+6. **Drop training and extended headlines that also occur in the validation set** (1,328 and 354),
+   because a model could otherwise be scored on a headline it has seen. Provided links are never
+   removed: the 107 whose headline also occurs in 2026 are flagged `in_val` and left out of training
+   by `load_split`.
+7. **Flag `in_original_section`**, true when the section also occurs in the provided links.
+
+Done on purpose in no step: no lowercasing, stemming or stopword removal, because each model's
+vectorizer does what suits it and, for the neural models, the style words and the headline length
+are much of the signal; and no class balancing by deleting rows, because balance is left to class
+weights in each model.
+
+Other facts from the build: the label is never stored separately from the host (`foxnews.com` is
+FoxNews, `nbcnews.com` is NBC); Fox headlines average 10.7 words and NBC 7.6 in the provided links;
+as WordPiece tokens the median length is 13 and the 99th percentile 22, so a maximum length of 48
+never truncates. (`nlp/verify.py`)
 
 ## 3. Splitting, and the no-contamination rule
 
@@ -57,7 +155,11 @@ component, contributions), each item with where it comes from. Numbers are on th
 
 ## 4. Model design iterations
 
-In order, with validation accuracy; all through the official evaluator (`results/models.jsonl`):
+The complete table of every model is `report/model_table.md`, written by
+`analysis/model_comparison.py` from the results files: all 30 models scored through the official
+evaluator (with per-outlet recall, time, parameters and who trained each), 24 classical
+configurations, and all 58 training runs with their hyperparameter searches. This section sums it
+up. In order, with validation accuracy; all through the official evaluator (`results/models.jsonl`):
 
 | # | Model | Accuracy | ms per link | Parameters | Note |
 |---|---|---|---|---|---|
@@ -68,7 +170,7 @@ In order, with validation accuracy; all through the official evaluator (`results
 | 5 | ELECTRA-small, Jev-style heads, 2 epochs | 0.9071 | 0.83 | 13.5M | three typed questions |
 | 6 | Ensemble of 2, 3 and 4 | 0.9199 | 4.7 | | mean of class probabilities |
 | 7–10 | The four models at 3 epochs | 0.9143 / 0.9150 / 0.9133 / 0.9097 | | | best checkpoint always before the end |
-| 11 | Ensemble: BERT-base + ELECTRA-small (3 epochs) | 0.9222 | 3.3 | 123M | best on validation |
+| 11 | Ensemble: BERT-base + ELECTRA-small (3 epochs) | 0.9222 | 3.3 | 122M | best on validation |
 | 12 | Text CNN, from scratch | 0.8700 | 0.56 | 4.1M | no pretrained weights |
 | 13 | Small transformer, from scratch | 0.8777 | 0.20 | 11.0M | no pretrained weights |
 | 14–23 | Hyperparameter check (ELECTRA-small at three higher rates; BERT-base at two other rates, two weight decays, no warm-up, batch 32, second seed) | 0.9053 to 0.9169 | | | none beat the default |
@@ -80,16 +182,40 @@ In order, with validation accuracy; all through the official evaluator (`results
 | 29 | MLP, BERT-base word-piece embeddings | 0.8465 | 0.056 | 23.6M | pretrained token vectors only |
 | 30 | BiGRU, BERT-base word-piece embeddings | 0.8910 | 0.13 | 24.1M | pretrained token vectors only |
 
-Models 25–30 were scored on the validation table rebuilt on Dec 5 from the scraper's output (72,391
-links against 72,422; the course baseline scores 0.7234 on both). Their learning-rate searches, and
-a 768-wide from-scratch MLP as a control (0.8507), are in `results/finetune.jsonl` and
-`nlp/HYPERPARAMETERS.md`.
+Models 1–24 are Andrea's, 25–30 are Nelson's. Models 25–30 were scored on the validation table
+rebuilt on Dec 5 from the scraper's output (72,391 links against 72,422; the course baseline scores
+0.7234 on both). Their learning-rate searches, and a 768-wide from-scratch MLP as a control (0.8507),
+are in `results/finetune.jsonl` and `nlp/HYPERPARAMETERS.md`.
 
-Not exported, validation only (`results/finetune.jsonl`): frozen BERT-base vectors with a logistic
-regression, 0.8370; PCA before logistic regression or a perceptron (section 6, item 8).
+**Siri's logistic regression** (validation only, not exported; `results/finetune.jsonl`). With her
+vectorizer and classifier on the team's split, trained on the training table and scored on the 2026
+links: **0.8416**, Fox recall 0.918, NBC recall 0.740, at C = 10, which is also the best of her grid
+there (0.01, 0.1, 1, 10, 100 give 0.6942, 0.7959, 0.8382, 0.8416, 0.8252). Under her own protocol,
+the random split of the November file, her script gives **0.8238** (training accuracy 0.9488; Fox
+recall 0.839, NBC recall 0.808; 5-fold cross-validation picks C = 10 at 0.8187)
+(`results/logistic_regression_siri.txt`). Her n-gram and dimensionality experiments, on both
+protocols:
 
-The chart for the report is `analysis/line_charts.png`: accuracy and inference time for all 30
-recorded models, the baseline included, in iteration order.
+| Experiment | Her split | Team's split |
+|---|---|---|
+| Words only (C = 1) | 0.8079 | 0.8328 |
+| Bigrams only (C = 1) | 0.7511 | 0.7624 |
+| Words and bigrams (C = 1) | 0.8186 | 0.8382 |
+| 2, 10, 25, 50, 100, 200 SVD components (C = 1) | 0.5443, 0.6171, 0.6709, 0.6917, 0.7128, 0.7325 | 0.5932, 0.7137, 0.7264, 0.7445, 0.7632, 0.7733 |
+
+The two protocols differ in training size (264,642 rows against 162,361) and in class balance, so
+a number in one column does not predict the other; the order of the variants is the same on both.
+
+Other models not exported, validation only (`results/finetune.jsonl`): TF-IDF with logistic
+regression as the team's probe, 0.8465 (Fox recall 0.904, NBC recall 0.770; class-weight balanced,
+terms in at least 2 headlines); frozen BERT-base vectors with a logistic regression, 0.8370; PCA
+before logistic regression or a perceptron (section 6, item 9).
+
+**The chart** is `analysis/model_chart_main.png`: one bar per model, sorted by validation accuracy,
+with the inference time per link in the side panel; 26 models, the baseline, Nelson's six and
+Siri's logistic regression included. `analysis/model_chart.png` is the same with the ten
+hyperparameter variants of BERT-base and ELECTRA-small added in pale. It replaces the earlier line
+chart, which joined the models in the order they were recorded and so suggested a progression.
 
 ## 5. Evaluation protocol and results
 
@@ -107,7 +233,8 @@ recorded models, the baseline included, in iteration order.
 | BERT-base, float16 | Dec 4 | 0.9502 | 6.2 |
 | Ensemble: BERT-base + ELECTRA-small | Dec 5 | 0.9441 | 7.9 |
 
-  Baseline 0.755; the team's entry is the BERT-base one, 10th of 44; the top entry is 0.9988.
+  Baseline 0.755; the team's entry is the BERT-base one, 10th of 44 on Dec 5; the top entry is
+  0.9988. Checked on Dec 6: three successful submissions, none failed.
 - **Reading the leaderboard against validation:** the hidden set is about 3 points above our
   validation set for the course baseline (0.755 against 0.7234) and for BERT-base (0.9502 against
   0.9172). The ensemble goes the other way: 0.5 points above BERT-base on validation, 0.6 below
@@ -161,14 +288,27 @@ recorded models, the baseline included, in iteration order.
    (768) with logistic regression score 0.8365; reduced to 64, 128 or 256 (PCA): 0.7961, 0.8084,
    0.8268. A perceptron is lower throughout (0.63 to 0.81). Even 512 components keep only 13.7%
    of the TF-IDF variance: the directions of most variance are not the ones that separate the
-   outlets. (`analysis/pca_classifiers.py`, README, "Principal component analysis")
+   outlets. Siri's settings agree: 2 to 200 components give 0.59 to 0.77 against 0.84 unreduced.
+   (`analysis/pca_classifiers.py`, `analysis/logistic_regression_shared.py`, README, "Principal
+   component analysis")
+10. **What a linear model keys on.** The largest logistic-regression coefficients, after stop
+    words and tokens under three letters are left out, are recurring segment names and topics
+    rather than style words: toward Fox, "dem", "dems", "anti israel", "illegal immigrants",
+    "msnbc", "far left"; toward NBC, "dateline", "politics desk", "kornacki", "rundown", "morning
+    rundown", "jobs report", "latino", "princess kate". (`analysis/logistic_coefficients.png`)
+11. **Do the two outlets separate without labels?** TF-IDF vectors reduced to two dimensions and
+    clustered with k-means (k = 2): the clusters follow topic and format (NBC's live blogs), not
+    the outlet; adjusted Rand index against the true labels about 0.003. The figure is
+    `analysis/pca_kmeans.png`; it was computed on Nov 7 on the November file and would have to be
+    run on the training table before it goes in the report. (`analysis/pca_kmeans_explore.py`)
 
 ## 7. Hyperparameters and why
 
 `nlp/HYPERPARAMETERS.md`: a table per setting (learning rate, optimizer, weight decay, schedule,
 gradient clipping, batch size, epochs, dropout, maximum length, class weights, seed; and the
-from-scratch models) with the value, the reason and the arXiv source with section, plus the list
-of references. The results of every search are at its end.
+from-scratch models, the MLP and the recurrent networks) with the value, the reason and the arXiv
+source with section, plus the list of references. The results of every search are at its end.
+Siri's choices are in section 2 above and in `results/logistic_regression_siri.txt`.
 
 ## 8. Per-member contributions
 
@@ -176,34 +316,39 @@ From the git history; each member should write their own paragraph.
 
 - **Andrea Causio:** the shared dataset (`data_prep/`), the split and the no-contamination rule,
   the whole `nlp/` track (transformers, text CNN, Jev-style head, ensembles, from-scratch and
-  frozen-embedding comparisons), the analysis scripts, the chart, the Hugging Face dataset, the
-  leaderboard submissions, and `nlp/HYPERPARAMETERS.md`.
+  frozen-embedding comparisons), the analysis scripts, the chart and the table of every model, the
+  Hugging Face dataset, the leaderboard submissions, and `nlp/HYPERPARAMETERS.md`.
 - **Nelson Gou:** the robots.txt-aware sitemap scraper (`scraping/scrape_links.py`, merged Nov 5)
   and the earlier merged dataset (`scraping/merge_dataset.py`); the neural-network track: the MLP
   (with and without hashed bigrams) and the bidirectional LSTM/GRU (`MlpClassifier`,
   `RnnClassifier`), their learning-rate searches, the BERT word-piece-embedding variants with a
   width control, the word-order analysis, and `notebooks/neural_networks.ipynb`.
-- **Siri Challa:** the cleaned text variant of the baseline preprocessing (`clean_data`, merged
-  Dec 4); the logistic-regression track.
+- **Siri Challa:** the cleaned text step and the tightened label rule in the baseline
+  preprocessor (`baseline/preprocess.py`, pull request #1); the logistic-regression track:
+  `analysis/logistic_regression.py` with its cleaning steps, the cross-validated regularization
+  strength, the n-gram and dimensionality experiments and four figures (`analysis/logistic_*.png`).
 
 ## 9. Assets for the Dec 8 submission
 
 - **Model:** `submission/bert-base-uncased-half/` (passes `eval_project_b.py` at 0.9172).
-- **Chart:** `analysis/line_charts.png`.
+- **Table of every model:** `report/model_table.md`.
+- **Charts:** `analysis/model_chart_main.png` and `analysis/model_chart.png`; Siri's four in
+  `analysis/logistic_*.png`; `analysis/pca_kmeans.png`.
 - **Notebook:** `notebooks/neural_networks.ipynb`, the MLP and recurrent models step by step (runs
   locally or on Colab).
-- **Dataset:** `causius0/cis5190-fox-nbc-headlines` on the Hub; must be readable by the graders
-  when the report links to it.
+- **Dataset:** `https://huggingface.co/datasets/causius0/cis5190-fox-nbc-headlines`, public.
 - **Code:** this repository; `requirements-nlp.txt` for the NLP track, torch 2.9.1 as on the
   backend.
-- **Every number:** `results/finetune.jsonl` (each training run), `results/models.jsonl` (each
-  model through the official evaluator), `progress.md` (what happened when).
+- **Every number:** `report/model_table.md` (all of them in one place), `results/finetune.jsonl`
+  (each training run and classical model), `results/models.jsonl` (each model through the official
+  evaluator), `results/logistic_regression_siri.txt` (Siri's script output), `progress.md` (what
+  happened when).
 
 ## 10. Still open
 
 - Whether AI-generated training data is acceptable: the assignment text does not say; waiting for
   the course staff before anything is trained on it.
 - Report text and the video, in which every member presents.
-- Siri's results and paragraph; Nelson's paragraph in Nelson's own words (the results are in).
-- The dataset is private on the Hub; it has to be readable by the graders when the report links
-  to it.
+- Each member's paragraph in their own words.
+- The GitHub repository is private; the code reaches the graders as a zip, or through a public
+  repository.

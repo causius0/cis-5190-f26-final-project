@@ -1,11 +1,11 @@
 """Score a leaderboard-style model on the 2026 validation links and append the result to results/models.jsonl.
 
-The report needs line charts of our models' metrics across iterations,
-including the baseline model (spec 4.1). This keeps every score in one file:
-it runs the official local evaluator (eval_project_b.py) on
-processed/scraped_val.csv, i.e. exactly the path the leaderboard takes, and
-appends name, accuracy and inference time. results/models.jsonl is what
-analysis/line_charts.py draws.
+The report compares every model, the baseline included (spec 4.1). This
+keeps every score in one file: it runs the official local evaluator
+(eval_project_b.py) on processed/scraped_val.csv, i.e. exactly the path the
+leaderboard takes, and appends name, accuracy and inference time.
+results/models.jsonl is what analysis/model_comparison.py puts into the table
+and the charts.
 
     .venv/bin/python analysis/record_result.py --name "starter NN" --family neural \\
         --model src/model.py --preprocess src/preprocess.py --weights src/model.pt

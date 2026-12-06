@@ -76,10 +76,8 @@ Two different things can leak into a score.
   see the hidden links, so we cannot remove them. What we can do is not go
   looking for them: train on the training table only, choose models on the
   validation set rather than on leaderboard scores, and say all of this in the
-  report. Several leaderboard entries score far above what unseen headlines
-  allow with a linear model, which suggests their training data contained the
-  hidden links. We do not do that deliberately, and we report our validation
-  score next to the leaderboard score.
+  report. We do not put hidden links into our training data deliberately, and
+  we report our validation score next to the leaderboard score.
 
 One of our own checkpoints shows how large the effect is. `src/model.pt` of
 2026-11-05 was trained on a 32k file of 2026 links, before the tables existed.

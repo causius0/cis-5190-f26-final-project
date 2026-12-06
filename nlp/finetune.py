@@ -44,7 +44,7 @@ Runs on the Mac GPU (MPS) when there is one. Settings and results go to
 runs/<name>/config.json and are appended to results/finetune.jsonl (one line
 per training run). Scores on the leaderboard's own path come from
 nlp/export.py followed by analysis/record_result.py, which writes
-results/models.jsonl, the file the report's line charts are drawn from.
+results/models.jsonl, the file the report's table and charts are drawn from.
 """
 from __future__ import annotations
 

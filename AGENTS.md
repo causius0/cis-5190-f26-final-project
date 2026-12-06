@@ -17,11 +17,9 @@ Guidance for AI coding agents (and teammates) working in this repository.
 
 | Date | What |
 |---|---|
-| Oct 26 | Leaderboards opened |
-| **Oct 31** | **Checkpoint:** (1) team formation + track selection on Gradescope incl. Group ID, (2) ≥1 leaderboard submission |
-| Nov 10, 7:59 PM | Homework 3 (written + coding), late Nov 12 |
-| Dec 7, 11:59 PM | Deep Dive (optional extra credit) |
-| **Dec 8** | **Final submission:** best model on leaderboard + 5-page report + video demo + full code + Hugging Face Dataset link |
+| Oct 22 | Leaderboards opened |
+| Oct 31 | Checkpoint: team formation with Group ID `423273` and one leaderboard submission (done) |
+| **Dec 8, 7:59 PM** | **Final submission**, on a separate Gradescope assignment, one per team: the report, the video as an uploaded file, the code as a zip or a GitHub link in the report, the Hugging Face dataset link in the report. The final model must be on the leaderboard. |
 
 ## The official I/O contract (spec §2 — build to this from day one)
 
@@ -41,17 +39,26 @@ Ensembles are allowed but must live inside the one `Model` class so all weights 
 
 ## Scoring
 
-- Metric: **accuracy** on a hidden Fox/NBC headline test set. Beat the **Baseline** entry (small NN provided in the News project folder) for the ~15% benchmark portion of the grade; measured on `url_val` (1,200) and `url_val16k` (8,000) rows. Baseline as of Oct 27: **0.9325 / 0.755**; top students ~0.86 on `url_val16k`.
-- Final grade mostly comes from the Dec 8 Gradescope submission, not the leaderboard position.
+- Metric: **accuracy** on a hidden Fox/NBC headline test set. About 15% of the grade is for beating the **baseline** entry (the small neural network in the News project folder): 0.755 on `url_val16k` (8,000 links). The team's entry is BERT-base at **0.9502** (Group ID `423273`, alias `Forza Bari`); the leaderboard keeps a team's best score. The rest of the grade comes from the Dec 8 Gradescope submission.
+- Models are chosen on the 2026 validation links, never on leaderboard scores (see "Repo conventions").
 
-## All Dec 8 deliverables (spec §1.6–1.7)
+## All Dec 8 deliverables (spec §1.6–1.7 and the Ed FAQ thread)
 
-1. Best model on the leaderboard (`model.py`, `preprocess.py`, `model.pt`).
-2. **5-page written report** (template attached to Ed): data collection/cleaning/splitting, model design iterations, evaluation protocol and results, **per-member contributions**, plus ≥1 exploratory component (code / technique / analysis / teaching / application / datasets / comparison — pick a few).
-3. **Line charts** of model metrics across iterations, **including the baseline** (explicitly required for Project B).
-4. **Video demo ≤ 10 min**, every member presents, uploaded as a file to Gradescope (no links).
-5. **Full code** (zip or GitHub link — this repo).
-6. **Dataset as a Hugging Face Dataset** (provided links + scraped links + any scraped headlines), link in the report.
+1. Best model on the leaderboard: done, `submission/bert-base-uncased-half/` (`model.py`, `preprocess.py`, `model.pt`, 218 MB in float16).
+2. **5-page written report** on the LaTeX template attached to the Ed FAQ thread (`cis 519:419-project-report-template.tex`; its sections are introduction, core components, exploratory components and team contributions). The main body is at most 5 pages; figures and tables count, references do not; an appendix is allowed, but the graders read the main body. It must cover data collection, cleaning and splitting, the model design iterations, the evaluation protocol and results, **each member's contributions**, and exploratory component(s) (code, technique, analysis, teaching, application, datasets, comparison: a few, not all).
+3. **Video, 10 minutes at most**, every member presents a part, uploaded as a file to Gradescope (not a link). It shows the problem, the data collection and cleaning, the final model and its leaderboard result, an exploratory component, and predictions on a few example inputs.
+4. **Full code** as a zip with the report, or as a GitHub link in the report.
+5. **Dataset** as a Hugging Face Dataset with its link in the report: done and public, `causius0/cis5190-fox-nbc-headlines`.
+6. Spec §4.1 asks for the models' metrics in line charts, the baseline included. The team's chart is `analysis/model_chart_main.png`, one bar per model sorted by score, because a line through the models in iteration order reads as a progression that did not happen; `analysis/model_chart.png` adds the hyperparameter variants.
+
+## Writing the report: where everything is
+
+- **Start with [`report/notes.md`](report/notes.md).** It holds the rules above and all the material in the template's order: data collection; the data processing of Andrea, Nelson and Siri step by step; the split and the no-contamination rule; the model iterations; the evaluation protocol and the leaderboard; eleven candidate exploratory components; hyperparameters; each member's contributions; assets. Every number names the file it comes from.
+- **[`report/model_table.md`](report/model_table.md)** is the table of every model: accuracy, per-outlet recall, time per link, parameters and who trained it, for all 30 models scored through the official evaluator; every classical configuration; every training run with its searches. `analysis/model_comparison.py` writes it and the charts from the results files. Do not edit it by hand.
+- **Results files:** `results/models.jsonl` (the official evaluator on the 2026 validation links), `results/finetune.jsonl` (each training run and each classical model), `results/logistic_regression_siri.txt` (the output of Siri's script under her own split), `results/val_probs/` (saved validation probabilities, not in git).
+- **Teammates' write-ups:** the README sections "MLP and recurrent networks" and `notebooks/neural_networks.ipynb` (Nelson); the README section "Logistic regression track", `analysis/logistic_regression.py` and the four `analysis/logistic_*.png` figures (Siri).
+- **Each member's paragraph** is theirs to write. The notes list what each one did, from the git history.
+- A number that is in none of these files does not go into the report.
 
 ## Project B requirements
 
@@ -73,14 +80,6 @@ Ensembles are allowed but must live inside the one `Model` class so all weights 
 - **Gradescope:** https://www.gradescope.com/courses/1365966 (homeworks + final project submissions)
 - **News project folder (starter, Project B):** https://drive.google.com/drive/folders/1CrpTTqGcI4T7lcrDCsgp_vbw4LAKmNJB — contains `url_train.csv`, `tested baseline/`, `eval_project_b.py`, `model_template.py`, `preprocess_template.py` (links extracted from the spec PDF; Project A's folder is `1xo0Q1SnaX15VqLNL5hyMOs1BscNqIDjO`)
 - **Team information form:** [Template.tex](https://static.us.edusercontent.com/files/fJCWmF3pRd9KnRRWJwfu63hq)
-
-## Open items
-
-- [ ] **Register the team with Group ID `423273`**: one member submits the Gradescope team-formation form (track: News Source Classification + Group ID `423273`), typing teammates' names in the group member selection bar. Due **Oct 31**.
-- [ ] Get the **News project folder** (starter `url_train.csv`, baseline NN, `eval_project_b.py`) — linked from the spec as "News project folder"; ask on Ed/staff if the link isn't in the team's possession. Commit code here; keep raw data out of git.
-- [ ] Make a first leaderboard submission (Group ID + alias + the three files) before **Oct 31** — baseline checkpoint is explicitly acceptable.
-- [ ] Watch the [digit-removal clarification thread](https://edstem.org/us/courses/102727/discussion/8448298); meanwhile train digit-robust (augment with both variants).
-- [ ] Decide the exploratory component early (it's a graded report section) — e.g. the scraped-headline linguistic analysis doubles as "datasets" + "analysis".
 
 ## Repo conventions
 
