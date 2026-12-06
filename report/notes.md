@@ -63,31 +63,32 @@ In order, with validation accuracy; all through the official evaluator (`results
 |---|---|---|---|---|---|
 | 1 | Course baseline | 0.7234 | 0.008 | | |
 | 2 | BERT-base, 2 epochs | 0.9172 | 2.9 | 109M | fine-tuned, plain head |
-| 3 | ELECTRA-small, 2 epochs | 0.9111 | 0.55 | 14M | |
+| 3 | ELECTRA-small, 2 epochs | 0.9111 | 0.55 | 13.5M | |
 | 4 | DistilBERT, 2 epochs | 0.9131 | 1.5 | 66M | |
-| 5 | ELECTRA-small, Jev-style heads, 2 epochs | 0.9071 | 0.83 | 14M | three typed questions |
+| 5 | ELECTRA-small, Jev-style heads, 2 epochs | 0.9071 | 0.83 | 13.5M | three typed questions |
 | 6 | Ensemble of 2, 3 and 4 | 0.9199 | 4.7 | | mean of class probabilities |
 | 7–10 | The four models at 3 epochs | 0.9143 / 0.9150 / 0.9133 / 0.9097 | | | best checkpoint always before the end |
 | 11 | Ensemble: BERT-base + ELECTRA-small (3 epochs) | 0.9222 | 3.3 | 123M | best on validation |
 | 12 | Text CNN, from scratch | 0.8700 | 0.56 | 4.1M | no pretrained weights |
 | 13 | Small transformer, from scratch | 0.8777 | 0.20 | 11.0M | no pretrained weights |
 | 14–23 | Hyperparameter check (ELECTRA-small at three higher rates; BERT-base at two other rates, two weight decays, no warm-up, batch 32, second seed) | 0.9053 to 0.9169 | | | none beat the default |
-| 24 | MLP (bag of tokens), from scratch | 0.8456 | 0.054 | 3.9M | no word order |
-| 25 | MLP + hashed bigrams, from scratch | 0.8440 | 0.056 | 20.7M | pairs of neighbouring tokens |
-| 26 | BiLSTM, from scratch | 0.8864 | 0.14 | 4.2M | best from-scratch model |
-| 27 | BiGRU, from scratch | 0.8853 | 0.12 | 4.1M | |
-| 28 | MLP, BERT-base word-piece embeddings | 0.8465 | 0.056 | 23.6M | pretrained token vectors only |
-| 29 | BiGRU, BERT-base word-piece embeddings | 0.8910 | 0.13 | 24.1M | pretrained token vectors only |
+| 24 | BERT-base, Jev-style heads, 3 epochs | 0.9130 | 5.3 | 110M | the typed heads on the bigger encoder |
+| 25 | MLP (bag of tokens), from scratch | 0.8456 | 0.054 | 3.9M | no word order |
+| 26 | MLP + hashed bigrams, from scratch | 0.8440 | 0.056 | 20.7M | pairs of neighbouring tokens |
+| 27 | BiLSTM, from scratch | 0.8864 | 0.14 | 4.2M | best from-scratch model |
+| 28 | BiGRU, from scratch | 0.8853 | 0.12 | 4.1M | |
+| 29 | MLP, BERT-base word-piece embeddings | 0.8465 | 0.056 | 23.6M | pretrained token vectors only |
+| 30 | BiGRU, BERT-base word-piece embeddings | 0.8910 | 0.13 | 24.1M | pretrained token vectors only |
 
-Models 24–29 were scored on the validation table rebuilt on Dec 5 from the scraper's output (72,391
+Models 25–30 were scored on the validation table rebuilt on Dec 5 from the scraper's output (72,391
 links against 72,422; the course baseline scores 0.7234 on both). Their learning-rate searches, and
 a 768-wide from-scratch MLP as a control (0.8507), are in `results/finetune.jsonl` and
 `nlp/HYPERPARAMETERS.md`.
 
 Not exported, validation only (`results/finetune.jsonl`): frozen BERT-base vectors with a logistic
-regression, 0.8370; BERT-base with the Jev-style heads, in progress.
+regression, 0.8370; PCA before logistic regression or a perceptron (section 6, item 8).
 
-The chart for the report is `analysis/line_charts.png`: accuracy and inference time for all 29
+The chart for the report is `analysis/line_charts.png`: accuracy and inference time for all 30
 recorded models, the baseline included, in iteration order.
 
 ## 5. Evaluation protocol and results
@@ -133,9 +134,11 @@ recorded models, the baseline included, in iteration order.
    `notebooks/neural_networks.ipynb`)
 3. **A Jev-style decision head.** The headline is read together with a yes/no, a multiple-choice
    and an ordered question; one head per question type scores the candidates, nothing is generated.
-   On ELECTRA-small it stays behind the plain head: 0.9071 against 0.9111 after two epochs, 0.9097
-   against 0.9143 after three. It costs 1.5 times the inference time because the input is longer.
-   (`--head decision`, `nlp/transformer.py`, `DecisionClassifier`)
+   It stays behind the plain head on both encoders: on ELECTRA-small 0.9071 against 0.9111 after
+   two epochs and 0.9097 against 0.9143 after three; on BERT-base 0.9130 against 0.9150 after
+   three (0.9172 after two). The longer input costs 1.5 times the inference time on ELECTRA-small
+   and nearly double on BERT-base, and it does not help an ensemble (BERT-base with both heads:
+   0.9193). (`--head decision`, `nlp/transformer.py`, `DecisionClassifier`)
 4. **Hyperparameters with their sources.** Each default is tied to the paper it comes from (BERT,
    RoBERTa, ELECTRA, the fine-tuning stability study, AdamW, Kim 2014, a class-imbalance study),
    and each was varied on validation: nothing beat the default. The BERT-base runs lie within
@@ -152,6 +155,13 @@ recorded models, the baseline included, in iteration order.
    none: encoder and WordPiece tokenizer written to match Hugging Face, tokenizer identical on
    every headline and encoder outputs within 6e-5; the same code trains and ships.
    (`nlp/transformer.py`, `nlp/verify.py`, `nlp/export.py`)
+9. **Does dimensionality reduction help a simple classifier?** No. TF-IDF vectors (296,710
+   features) with logistic regression score 0.8465; reduced first to 64, 128, 256 or 512
+   dimensions (TruncatedSVD) they score 0.7620, 0.7715, 0.7829, 0.7989. Frozen BERT vectors
+   (768) with logistic regression score 0.8365; reduced to 64, 128 or 256 (PCA): 0.7961, 0.8084,
+   0.8268. A perceptron is lower throughout (0.63 to 0.81). Even 512 components keep only 13.7%
+   of the TF-IDF variance: the directions of most variance are not the ones that separate the
+   outlets. (`analysis/pca_classifiers.py`, README, "Principal component analysis")
 
 ## 7. Hyperparameters and why
 
@@ -191,6 +201,9 @@ From the git history; each member should write their own paragraph.
 
 ## 10. Still open
 
-- The BERT-base Jev-style run (three epochs) and its ensemble check.
+- Whether AI-generated training data is acceptable: the assignment text does not say; waiting for
+  the course staff before anything is trained on it.
 - Report text and the video, in which every member presents.
-- Siri's results and paragraph; Nelson's paragraph in his own words (the results are in).
+- Siri's results and paragraph; Nelson's paragraph in Nelson's own words (the results are in).
+- The dataset is private on the Hub; it has to be readable by the graders when the report links
+  to it.

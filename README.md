@@ -59,10 +59,11 @@ link (7 minutes for 8,000 links).
 | BERT-base | 109M | 3 | 0.9150 | 0.916 | 0.914 | 2.9 | 112 min |
 | DistilBERT | 66M | 2 | 0.9131 | 0.925 | 0.897 | 1.5 | 30 min |
 | DistilBERT | 66M | 3 | 0.9133 | 0.917 | 0.908 | 1.5 | 53 min |
-| ELECTRA-small | 14M | 2 | 0.9111 | 0.919 | 0.901 | 0.55 | 9 min |
-| ELECTRA-small | 14M | 3 | 0.9143 | 0.910 | 0.920 | 0.55 | 15 min |
-| ELECTRA-small, Jev-style heads | 14M | 2 | 0.9071 | 0.916 | 0.895 | 0.83 | 17 min |
-| ELECTRA-small, Jev-style heads | 14M | 3 | 0.9097 | 0.929 | 0.884 | 0.83 | 27 min |
+| ELECTRA-small | 13.5M | 2 | 0.9111 | 0.919 | 0.901 | 0.55 | 9 min |
+| ELECTRA-small | 13.5M | 3 | 0.9143 | 0.910 | 0.920 | 0.55 | 15 min |
+| ELECTRA-small, Jev-style heads | 13.5M | 2 | 0.9071 | 0.916 | 0.895 | 0.83 | 17 min |
+| ELECTRA-small, Jev-style heads | 13.5M | 3 | 0.9097 | 0.929 | 0.884 | 0.83 | 27 min |
+| BERT-base, Jev-style heads | 110M | 3 | 0.9130 | 0.913 | 0.914 | 5.3 | 230 min |
 | Ensemble: BERT-base (2 epochs) + ELECTRA-small (3 epochs) | 123M | — | 0.9222 | 0.925 | 0.918 | 3.3 | 75 min |
 | Text CNN, from scratch | 4.1M | 8 | 0.8700 | 0.906 | 0.824 | 0.56 | 4 min |
 | Small transformer, from scratch | 11.0M | 10 | 0.8777 | 0.882 | 0.871 | 0.20 | 18 min |
@@ -186,6 +187,30 @@ the year, from 0.9335 in January 2026 to 0.9100 in November (0.9041 in December,
 The report's own write-up of all of this, in the template's order, is
 [`report/notes.md`](report/notes.md).
 
+### Principal component analysis before a simple classifier
+
+`analysis/pca_classifiers.py`: TF-IDF vectors of the headlines (296,710 word and bigram features)
+reduced with TruncatedSVD, and the frozen BERT-base vectors (768 dimensions) reduced with PCA,
+each then classified by logistic regression or a perceptron.
+
+| Features | Kept dimensions | Logistic regression | Perceptron |
+|---|---|---|---|
+| TF-IDF | none | 0.8465 | 0.8131 |
+| TF-IDF | 64 | 0.7620 | 0.6272 |
+| TF-IDF | 128 | 0.7715 | 0.6706 |
+| TF-IDF | 256 | 0.7829 | 0.6999 |
+| TF-IDF | 512 | 0.7989 | 0.6949 |
+| BERT frozen | none | 0.8365 | |
+| BERT frozen | 64 | 0.7961 | 0.6772 |
+| BERT frozen | 128 | 0.8084 | 0.7050 |
+| BERT frozen | 256 | 0.8268 | 0.7295 |
+
+Reducing first costs accuracy at every size. Even 512 components keep only 13.7% of the TF-IDF
+variance: in text the variance is spread over a very large number of directions, and the
+directions of most variance are not the ones that tell the outlets apart. The fit takes under a
+second either way, so there is no speed to gain, and the regularization strength made no
+difference (0.0001). The perceptron stays below logistic regression throughout.
+
 `--half` on `nlp/export.py` stores the weights in float16: half the upload size and the same score
 (BERT-base 0.9172 either way, 218 MB instead of 436 MB).
 
@@ -205,9 +230,12 @@ validation.
 with a yes/no, a multiple-choice and an ordered question, and one head per question type scores
 every candidate without generating text. It is the same encoder with a different head, not a
 different model family. After two epochs it scored 0.9071 against 0.9111 for the plain head on the
-same ELECTRA-small encoder, and 0.9097 against 0.9143 after three; its longer input (question
-plus headline) costs about 1.5 times the inference time. On this task the typed heads do not
-beat a single linear layer.
+same ELECTRA-small encoder, and 0.9097 against 0.9143 after three. On BERT-base it is the same:
+0.9130 after three epochs against 0.9150 for the plain head after three and 0.9172 after two. Its
+longer input (question plus headline) costs about 1.5 times the inference time on ELECTRA-small
+and close to double on BERT-base (5.3 against 2.9 ms per link), and it does not help the ensemble
+either: BERT-base with both heads together scores 0.9193, below BERT-base with ELECTRA-small. On
+this task the typed heads do not beat a single linear layer, on either encoder.
 
 `--from-scratch` trains without pretrained weights, which the assignment does not require:
 embeddings included, everything is learned from the training table, with the same tokenizer and
