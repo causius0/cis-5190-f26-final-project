@@ -337,8 +337,15 @@ From the git history; each member should write their own paragraph.
 - **Notebook:** `notebooks/neural_networks.ipynb`, the MLP and recurrent models step by step (runs
   locally or on Colab).
 - **Dataset:** `https://huggingface.co/datasets/causius0/cis5190-fox-nbc-headlines`, public.
-- **Code:** this repository; `requirements-nlp.txt` for the NLP track, torch 2.9.1 as on the
-  backend.
+- **Code:** a zip of the committed files for Gradescope. The GitHub repository stays private, so
+  the report carries no GitHub link. Build it from the repository root after the last commit:
+
+  ```bash
+  git archive --format=zip -9 -o ~/Desktop/cis5190-project-code.zip HEAD -- ':(exclude)baseline/model.pt' ':!data/url_train_combined.csv'
+  ```
+
+  It leaves out the course's 25 MB baseline weights and the 26 MB November link file (58 files,
+  1.1 MB on Dec 6). `requirements-nlp.txt` covers the NLP track; torch 2.9.1 as on the backend.
 - **Every number:** `report/model_table.md` (all of them in one place), `results/finetune.jsonl`
   (each training run and classical model), `results/models.jsonl` (each model through the official
   evaluator), `results/logistic_regression_siri.txt` (Siri's script output), `progress.md` (what
@@ -350,5 +357,4 @@ From the git history; each member should write their own paragraph.
   the course staff before anything is trained on it.
 - Report text and the video, in which every member presents.
 - Each member's paragraph in their own words.
-- The GitHub repository is private; the code reaches the graders as a zip, or through a public
-  repository.
+- The code zip must be built again after the last commit; the GitHub repository stays private.
