@@ -249,6 +249,21 @@ chart, which joined the models in the order they were recorded and so suggested 
   0.9172). The ensemble goes the other way: 0.5 points above BERT-base on validation, 0.6 below
   it on the hidden set. So ELECTRA-small is weaker on the hidden set's mix of links, and the
   validation set does not rank every pair of models as the hidden set does.
+- **What a trained-on link is worth.** The course drew its links from the same sitemaps we scrape:
+  4,382 of the 4,800 provided links are inside our scrape, and most of those are from 2023–2025,
+  our training years. A hidden link can therefore be in our training rows, and we cannot see
+  which. Measured on Dec 6 with the final model on 20,000 random links of each table
+  (`analysis/seen_vs_unseen.py`, `results/seen_vs_unseen.txt`): 0.9708 on links it trained on,
+  0.9198 on unseen 2026 links. So each hidden link that is in our training rows can add about 5
+  points to its own prediction, and 0.9502 on the hidden set is an upper bound in that sense. The
+  course baseline, which never saw our training rows, gains as much on the hidden set as BERT-base
+  does (3.2 against 3.3 points), which fits the hidden set being easier than our 2026 links rather
+  than memorization. That cannot be proven from here, which is why both scores are reported.
+- **Why the validation set is harder:** it is one year, 2026, with its own news and a different
+  section mix (Fox's `outkick-sports` is 14% of its Fox rows, NBC video pages 31% of its NBC rows).
+  The cost of splitting by year is that validation understates the leaderboard by about 3 points,
+  and that it ranks models as they behave on 2026 links. What it buys is that no validation link
+  was ever trained on, so the validation score is a true score on unseen links.
 - **Final model:** BERT-base, `submission/bert-base-uncased-half/` (`model.py`, `preprocess.py`,
   `model.pt`, 218 MB in float16, the same score as float32).
 
@@ -351,7 +366,8 @@ From the git history; each member should write their own paragraph.
   last commit. `requirements-nlp.txt` covers the NLP track; torch 2.9.1 as on the backend.
 - **Every number:** `report/model_table.md` (all of them in one place), `results/finetune.jsonl`
   (each training run and classical model), `results/models.jsonl` (each model through the official
-  evaluator), `results/logistic_regression_siri.txt` (Siri's script output).
+  evaluator), `results/logistic_regression_siri.txt` (Siri's script output),
+  `results/seen_vs_unseen.txt` (the final model on trained-on and on unseen links).
 
 ## 10. Still open
 

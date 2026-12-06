@@ -1,0 +1,4 @@
+Output of: .venv/bin/python analysis/seen_vs_unseen.py   (run 2026-12-06 17:58, commit 91d5992)
+model: submission/bert-base-uncased-half | 199 tensors, torch.float16 | 108.9M parameters
+trained on: the training table (2023-2025 and the provided links): 20,000 links, accuracy 0.9708 | Fox recall 0.9620 | NBC recall 0.9854 | 4.35 ms per link
+never seen: the 2026 validation links: 20,000 links, accuracy 0.9198 | Fox recall 0.9314 | NBC recall 0.9040 | 4.29 ms per link
