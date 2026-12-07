@@ -166,7 +166,8 @@ never truncates. (`nlp/verify.py`)
 
 The complete table of every model is `report/model_table.md`, written by
 `analysis/model_comparison.py` from the results files: all 30 models scored through the official
-evaluator (with per-outlet recall, time, parameters and who trained each), 24 classical
+evaluator (with per-outlet recall, time and parameters, sorted by accuracy and with no names: who tried
+what belongs in section 8 only), 24 classical
 configurations, and all 58 training runs with their hyperparameter searches. This section sums it
 up. In order, with validation accuracy; all through the official evaluator (`results/models.jsonl`):
 
@@ -191,7 +192,7 @@ up. In order, with validation accuracy; all through the official evaluator (`res
 | 29 | MLP, BERT-base word-piece embeddings | 0.8465 | 0.056 | 23.6M | pretrained token vectors only |
 | 30 | BiGRU, BERT-base word-piece embeddings | 0.8910 | 0.13 | 24.1M | pretrained token vectors only |
 
-Models 1–24 are Andrea's, 25–30 are Nelson's. Models 25–30 were scored on the validation table
+Models 25–30 were scored on the validation table
 rebuilt on Dec 5 from the scraper's output (72,391 links against 72,422; the course baseline scores
 0.7234 on both). Their learning-rate searches, and a 768-wide from-scratch MLP as a control (0.8507),
 are in `results/finetune.jsonl` and `nlp/HYPERPARAMETERS.md`.

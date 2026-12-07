@@ -44,6 +44,9 @@ FULL_VALIDATION = 72_422  # links in the validation table of the Dec 4 build
 LIMIT_MS = 7 * 60 * 1000 / 8000  # the leaderboard's 7 minutes, per link
 AXIS_START = 0.70  # where the bars begin; the course baseline is the lowest model
 CLASSICAL = "TF-IDF or frozen vectors + linear classifier"
+# The records name one configuration of TF-IDF after the script it comes from; the table and the
+# chart describe it instead, since they carry no names.
+FEATURE_LABELS = {"TF-IDF (Siri's settings)": "TF-IDF, filtered terms"}
 GROUPS = {  # kind of model, in legend order
     "course baseline": "dimgray",
     CLASSICAL: "tab:orange",
@@ -53,9 +56,6 @@ GROUPS = {  # kind of model, in legend order
     "fine-tuned, Jev-style heads": "tab:cyan",
     "ensemble": "tab:purple",
 }
-# The models Nelson trained; the records of the official evaluator carry no author.
-NELSON = {"MLP (from scratch)", "MLP + bigrams (from scratch)", "BiLSTM (from scratch)", "BiGRU (from scratch)",
-          "MLP, BERT embeddings", "BiGRU, BERT embeddings"}
 # Chart labels for the models whose record name reads like a BERT: they hold only BERT's word-vector table.
 LABELS = {"MLP, BERT embeddings": "MLP on BERT's word vectors", "BiGRU, BERT embeddings": "BiGRU on BERT's word vectors"}
 # Members of each exported ensemble, for the per-outlet recall from the saved probabilities.
@@ -67,7 +67,7 @@ IN_CHART = [("TF-IDF", "none", "logistic regression", "TF-IDF + logistic regress
             ("TF-IDF", "SVD 512", "logistic regression", "TF-IDF, 512 dims + logistic regression"),
             ("BERT frozen", "none", "logistic regression", "Frozen BERT-base + logistic regression"),
             ("BERT frozen", "PCA 256", "logistic regression", "Frozen BERT-base, 256 dims + logistic regression"),
-            ("TF-IDF (Siri's settings)", "none", "logistic regression", "TF-IDF + logistic regression, Siri's settings")]
+            ("TF-IDF (Siri's settings)", "none", "logistic regression", "TF-IDF + logistic regression, filtered terms")]
 
 
 def load(path: Path) -> list[dict]:
@@ -121,14 +121,6 @@ def classical_models(runs: list[dict]) -> list[dict]:
     return sorted(rows.values(), key=lambda r: -r["accuracy"])
 
 
-def who(name: str, settings=None) -> str:
-    if settings or name.startswith("TF-IDF (Siri"):
-        return "Siri"
-    if name in NELSON or name.startswith(("mlp-", "bilstm-", "bigru-")):
-        return "Nelson"
-    return "Andrea"
-
-
 def exported_parameters(record: dict, runs: list[dict]) -> int:
     """Parameters of the exported weights; for the models trained on another machine, of the run."""
     path = REPO_ROOT / record["weights"]
@@ -165,19 +157,21 @@ def write_table(models: list[dict], classical: list[dict], runs: list[dict], y_v
              "saved validation probabilities (`results/val_probs/`); do not edit by hand. Accuracy is on the 2026 "
              f"validation links, which no model trained on. Per-outlet recalls come from the saved probabilities and "
              "are left out (—) where there are none.", ""]
+    # Sorted by accuracy, best first; the table carries no names. Who tried what is for the
+    # report's contributions section (report/notes.md), not for the results.
     lines += ["## 1. Every model scored through the official evaluator", "",
-              "| # | Model | Kind | By | Accuracy | Fox recall | NBC recall | ms per link | Parameters | Validation links |",
-              "|---|---|---|---|---|---|---|---|---|---|"]
+              "Sorted by accuracy, best first.", "",
+              "| # | Model | Kind | Accuracy | Fox recall | NBC recall | ms per link | Parameters | Validation links |",
+              "|---|---|---|---|---|---|---|---|---|"]
     rows = []
-    for i, record in enumerate(models, 1):
+    for record in sorted(models, key=lambda r: -r["accuracy"]):
         recalls = per_outlet(record, y_val)
         kind = group(record["name"], record["family"]) + (", one setting changed" if variant(record["name"]) else "")
         row = {**record, "group": group(record["name"], record["family"]), "kind": kind,
-               "variant": variant(record["name"]), "parameters": exported_parameters(record, runs),
-               "by": "the course" if record["family"] == "baseline" else who(record["name"]), "recall": recalls}
+               "variant": variant(record["name"]), "parameters": exported_parameters(record, runs), "recall": recalls}
         rows.append(row)
         links = f"{int(record['num_examples']):,}" + ("" if int(record["num_examples"]) == FULL_VALIDATION else " (†)")
-        lines.append(f"| {i} | {record['name']} | {kind} | {row['by']} | {record['accuracy']:.4f} | "
+        lines.append(f"| {len(rows)} | {record['name']} | {kind} | {record['accuracy']:.4f} | "
                      + (f"{recalls[0]:.3f} | {recalls[1]:.3f} | " if recalls else "— | — | ")
                      + f"{milliseconds(record['avg_infer_ms'])} | {millions(row['parameters'])} | {links} |")
     lines += ["", "† Scored on the validation table rebuilt on Dec 5 from the scraper's output: 72,391 links against "
@@ -186,30 +180,28 @@ def write_table(models: list[dict], classical: list[dict], runs: list[dict], y_v
 
     lines += ["## 2. Classical models and frozen-vector probes (validation only, not exported)", "",
               "One row per configuration, at the regularization strength that scored best.", "",
-              "| Features | Reduction | Classifier | C | Accuracy | Fox recall | NBC recall | Variance kept | By |",
-              "|---|---|---|---|---|---|---|---|---|"]
+              "| Features | Reduction | Classifier | C | Accuracy | Fox recall | NBC recall | Variance kept |",
+              "|---|---|---|---|---|---|---|---|"]
     for run in classical:
         kept = run.get("variance_kept")
-        lines.append(f"| {run['features']} | {run['reduction']} | {run['classifier']} | "
+        lines.append(f"| {FEATURE_LABELS.get(run['features'], run['features'])} | {run['reduction']} | {run['classifier']} | "
                      + ("—" if run.get("C") is None else f"{float(run['C']):g}") + f" | {run['accuracy']:.4f} | "
                      f"{run['fox_recall']:.3f} | {run['nbc_recall']:.3f} | "
-                     + ("—" if kept is None else f"{kept:.1%}") + f" | {who('', run.get('settings'))} |")
+                     + ("—" if kept is None else f"{kept:.1%}") + " |")
     lines += ["", "Sources: `analysis/pca_classifiers.py` (TF-IDF with and without SVD, frozen BERT-base vectors with "
               "and without PCA); `nlp/frozen_embeddings.py` (the frozen BERT-base vectors alone); "
-              "`analysis/logistic_regression_shared.py` (\"Siri's settings\": the vectorizer and classifier of "
+              "`analysis/logistic_regression_shared.py` (\"TF-IDF, filtered terms\": the vectorizer and classifier of "
               "`analysis/logistic_regression.py`, on the team's split).", ""]
 
     lines += ["## 3. Every training run, with the searches", "",
-              "Accuracy is the best checkpoint's score on the validation links during training. \"Best at\" is the "
-              "training step of that checkpoint, out of the run's total.", "",
-              "| Run | By | Pretrained | Head | Epochs | Best at | Learning rate | Parameters | Accuracy | Training time |",
-              "|---|---|---|---|---|---|---|---|---|---|"]
-    for run in runs:
-        if run.get("family") not in ("transformer", "neural"):
-            continue
+              "Sorted by accuracy, best first. Accuracy is the best checkpoint's score on the validation links during "
+              "training. \"Best at\" is the training step of that checkpoint, out of the run's total.", "",
+              "| Run | Pretrained | Head | Epochs | Best at | Learning rate | Parameters | Accuracy | Training time |",
+              "|---|---|---|---|---|---|---|---|---|"]
+    for run in sorted((r for r in runs if r.get("family") in ("transformer", "neural")), key=lambda r: -r["accuracy"]):
         pretrained = run.get("pretrained") or ""
         pretrained = ("none" if "none" in pretrained else pretrained.replace(" (word-piece embeddings only)", " word vectors"))
-        lines.append(f"| {run['name']} | {who(run['name'])} | {pretrained} | {run.get('head')} | {run.get('epochs')} | "
+        lines.append(f"| {run['name']} | {pretrained} | {run.get('head')} | {run.get('epochs')} | "
                      f"{run.get('best_step'):,} of {run.get('steps'):,} | {run.get('lr'):g} | "
                      f"{millions(run.get('parameters'))} | {run['accuracy']:.4f} | {run.get('seconds', 0) / 60:.0f} min |")
     TABLE.write_text("\n".join(lines) + "\n")

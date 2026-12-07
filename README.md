@@ -26,8 +26,8 @@ X_val, y_val = texts_and_labels(load_split("val"))
 
 `analysis/model_comparison.py` reads `results/models.jsonl`, `results/finetune.jsonl` and the saved
 validation probabilities and writes [`report/model_table.md`](report/model_table.md): all 30 models
-scored through the official evaluator (accuracy, Fox and NBC recall, time per link, parameters, and
-who trained each), the 24 classical configurations, and the 58 training runs with their
+scored through the official evaluator (accuracy, Fox and NBC recall, time per link and parameters,
+sorted by accuracy), the 24 classical configurations, and the 58 training runs with their
 hyperparameter searches. The same script draws the charts. `analysis/model_chart_main.png` has one
 bar per model, sorted by validation accuracy, with the inference time per link beside it: 26
 models, the baseline, the transformers, the from-scratch networks, the ensembles and the logistic
