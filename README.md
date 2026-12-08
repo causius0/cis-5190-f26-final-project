@@ -180,7 +180,10 @@ Learning rates were chosen on validation among 2e-3, 1e-3 and 5e-4 at three epoc
 best was at the edge (4e-3 for the MLPs and the recurrent models, 2.5e-4 for the BiGRU with BERT's vectors), then
 each model ran eight epochs at its best rate; the values and results are in
 [`nlp/HYPERPARAMETERS.md`](nlp/HYPERPARAMETERS.md). [`notebooks/neural_networks.ipynb`](notebooks/neural_networks.ipynb)
-walks through the two models, the search and these comparisons with the repo's own code, and runs on Colab too.
+is a lesson built on these models, for readers who know an MLP but not a network for text: guess the outlet,
+embeddings, why the bag-of-words MLP cannot see order or length, a BiGRU reading a headline word by word, accuracy
+by length, and the width control, with questions and a cell for any headline. It loads the trained runs (about
+two minutes on a CPU or Colab); its appendix retrains everything with the repo's own code.
 
 These six were trained and scored on the 2026 validation table rebuilt from the scraper's output on Dec 5 (the
 provided links plus 2023–2025 links from the Oct 28 scrape and 2026 links scraped again up to Dec 4): 72,391
