@@ -326,6 +326,26 @@ chart, which joined the models in the order they were recorded and so suggested 
     the outlet; adjusted Rand index against the true labels about 0.003. The figure is
     `analysis/pca_kmeans.png`; it was computed on Nov 7 on the November file and would have to be
     run on the training table before it goes in the report. (`analysis/pca_kmeans_explore.py`)
+12. **Teaching: "Does word order matter?"** (Nelson) `notebooks/neural_networks.ipynb` is a
+    hands-on lesson built from the MLP and recurrent models, for classmates who know logistic
+    regression and an MLP but have not built a network for text. It loads the trained models, so it
+    runs in about two minutes on a CPU or on Colab with no training. Approach: the reader first
+    guesses the outlet of eight real 2026 headlines, which brings out the two clues the lesson then
+    follows (3.0% of Fox headlines contain a small word such as "to" or "the", against 35.9% of
+    NBC's; median length 11 words against 9). Each idea is checked in code before it is used: an
+    embedding lookup is a one-hot vector times a matrix; an average of embeddings is a linear layer
+    on a length-normalized bag of words, so the MLP's answer cannot change when words are reordered
+    or a word is repeated, for any weights; a GRU updates its state once per word, so it can use
+    order and can count. Visual and interactive elements: P(NBC) as the MLP and the BiGRU read a
+    headline word by word; recall by headline length for each outlet; the ladder of every model; five
+    check-your-understanding questions with hidden answers; a cell that takes any headline. What it
+    found that the results table did not say: a rule that only counts words scores 0.7234 on
+    validation (it ties the course baseline), the MLP cannot see length at all, and the BiGRU's
+    gain is partly that it can count (it recognizes more NBC headlines at every length, fewer short
+    Fox ones: recall 0.34 against the MLP's 0.58). Lesson learned: explaining the BERT-vector
+    result forced the width control (section 6, item 2). **Feedback is Nelson's to add** (who tried
+    it and what they said); nothing about feedback goes in the report unless it happened.
+    (`notebooks/neural_networks.ipynb`; every number above is printed by one of its cells)
 
 ## 7. Hyperparameters and why
 
@@ -359,8 +379,8 @@ From the git history; each member should write their own paragraph.
 - **Table of every model:** `report/model_table.md`.
 - **Charts:** `analysis/model_chart_main.png` and `analysis/model_chart.png`; Siri's four in
   `analysis/logistic_*.png`; `analysis/pca_kmeans.png`.
-- **Notebook:** `notebooks/neural_networks.ipynb`, the MLP and recurrent models step by step (runs
-  locally or on Colab).
+- **Notebook:** `notebooks/neural_networks.ipynb`, a lesson on the MLP and recurrent models
+  (section 6, item 12; runs locally or on Colab in about two minutes, no training).
 - **Dataset:** `https://huggingface.co/datasets/causius0/cis5190-fox-nbc-headlines`, public.
 - **Code:** a zip of the committed files for Gradescope. The GitHub repository stays private, so
   the report carries no GitHub link. The zip leaves out data files and is built again after the
